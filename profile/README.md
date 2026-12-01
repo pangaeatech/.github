@@ -1,4 +1,4 @@
-<img src="https://raw.githubusercontent.com/pangaeatech/.github/main/.github/images/header-narrow.png" />
+<img src="https://raw.githubusercontent.com/pangaeatech/.github/main/profile/images/header-narrow.png" />
 
 ## Pangaea Information Technologies, Ltd.
 
