@@ -1,0 +1,72 @@
+name: Push all artifacts to Redmine Files section or to a specific issue
+on:
+  workflow_call:
+    inputs:
+      rm_url:
+        required: true
+        type: string
+      rm_project_id:
+        description: Project identifier (required unless rm_issue_id is given)
+        required: false
+        type: string
+      rm_version_id:
+        description: Attach under this version's Files section (optional)
+        required: false
+        type: string
+      rm_issue_id:
+        description: Attach to this issue instead of the project Files section (optional)
+        required: false
+        type: string
+      prepend:
+        description: Prefix to prepend to all artifact names prior to uploading (optional)
+        required: false
+        type: string
+      ignore_prefix:
+        description: Ignore any artifact names that start with this prefix (optional)
+        required: false
+        type: string
+    secrets:
+      rm_key:
+        required: true
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Create empty directory for files
+        run: rm -rf push_files && mkdir -p push_files
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: push_files
+          skip-decompress: true
+
+      - name: Prepare files for upload
+        id: prepare
+        run: |
+          if [[ -n "${{ inputs.ignore_prefix }}" ]]; then 
+            rm -f ${{ inputs.ignore_prefix }}*
+          fi
+
+          files=""
+          for f in *; do
+            new_name="${{ inputs.prepend }}$f"
+            mv "$f" "$new_name"
+            files="$files push_files/$new_name"
+          done
+          echo "files=$files" >> $GITHUB_OUTPUT
+        working-directory: push_files
+
+      - name: Upload files
+        needs: prepare
+        uses: docker://ghcr.io/pangaeatech/images/rmsync:v1.0.0
+        with:
+          args: file ${{ steps.prepare.outputs.files }}
+        env:
+          REDMINE_TOKEN: ${{ secrets.rm_key }}
+          RM_URL: ${{ inputs.rm_url }}
+          RM_PROJECT_ID: ${{ inputs.rm_project_id }}
+          RM_VERSION_ID: ${{ inputs.rm_version_id }}
+          RM_ISSUE_ID: ${{ inputs.rm_issue_id }}
