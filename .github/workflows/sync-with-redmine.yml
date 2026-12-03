@@ -1,0 +1,138 @@
+# Synchronizes recently updated pull requests to Redmine as issues. If the pull
+# request is already linked to a Redmine issue, it will update the issue with
+# the latest information from the pull request. If the pull request is not
+# linked to a Redmine issue, it will link it by issue number or create a new
+# issue if no issue number is found in the branch name.
+#
+# Requires the following environment variables be set:
+# - `RM_PROJECT_ID`: The Redmine project ID to limit issues to
+# - `RM_TRACKER_ID`: The Redmine tracker ID to use for newly created issues
+# - `RM_VERSION_ID`: The Redmine version ID to use for newly created issues
+# - `RM_FIELD_ID`: The Redmine custom field ID to use for the pull request number
+# - `RM_URL`: The base URL of the Redmine instance (e.g. https://redmine.example.com)
+#
+# Example Usage:
+# --------------
+# name: Synchronize Pull Requests to Redmine
+# on:
+#   pull_request:
+#     types: [opened, closed, reopened, converted_to_draft, ready_for_review, review_requested, edited]
+#  issue_comment:
+#    types: [created]
+#  pull_request_review_comment:
+#    types: [created]
+#  pull_request_review:
+#    types: [submitted]
+#
+# permissions:
+#   contents: write
+#   pull-requests: write
+#   repository-projects: read
+#   packages: read
+# jobs:
+#   sync-with-redmine:
+#     uses: pangaeatech/.github/workflows/sync-with-redmine.yml@main
+#     secrets:
+#       rm_key: ${{ secrets.REDMINE_API_KEY }}
+
+name: Sync with Redmine
+on:
+  workflow_call:
+    inputs:
+      pr_url:
+        # The Pull Request Number (if not specified, the workflow will use github.event.pull_request.html_url)
+        required: false
+        type: string
+      event_name:
+        # The name of the event that triggered the workflow (if not specified, the workflow will use github.event_name)
+        required: false
+        type: string
+    secrets:
+      rm_key:
+        # The REST API Key of the redmine user to post the issue as
+        # NOTE: This user MUST have peissuenumion to "Add issues" to the
+        #       project specified by rm_project_id
+        required: true
+jobs:
+  annotate:
+    runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/rmsync:v1.2.2
+    env:
+      PR_URL: ${{ inputs.pr_url || github.event.pull_request.html_url }}
+      EVENT_NAME: ${{ inputs.event_name || github.event_name }}
+      PR_SUBJECT: ${{ github.event.pull_request.title }}
+      PR_BODY: ${{ github.event.pull_request.body }}
+      RM_PROJECT_ID: ${{ vars.RM_PROJECT_ID }}
+      RM_TRACKER_ID: ${{ vars.RM_TRACKER_ID }}
+      RM_VERSION_ID: ${{ vars.RM_VERSION_ID }}
+      RM_FIELD_ID: ${{ vars.RM_FIELD_ID }}
+      RM_URL: ${{ vars.RM_URL }}
+      RM_KEY: ${{ inputs.rm_key }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - name: Validate config
+        run: |
+          for v in PR_URL EVENT_NAME PR_SUBJECT PR_BODY RM_PROJECT_ID RM_TRACKER_ID RM_VERSION_ID RM_FIELD_ID RM_URL RM_KEY; do
+            if [ -z "${!v}" ]; then
+              echo "Missing required variable: $v"
+              exit 1
+            fi
+          done
+
+      - name: Extract PR number
+        id: pr
+        run: |
+          if [[ "$PR_URL" =~ /pull/([0-9]+) ]]; then
+            echo "number=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          else
+            echo "Not a PR URL: $PR_URL" >&2
+            exit 1
+          fi
+
+      - name: Extract issue number from branch name
+        id: issuenum
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'redmine') }}
+        outputs:
+          issue: ${{ steps.extract.outputs.replaced }}
+        steps:
+          - id: extract
+            uses: frabert/replace-string-action@v2.5
+            with:
+              pattern: "^(task|issue|bug)(\\d+)-.*$"
+              flags: "i"
+              string: "${{ github.ref_name }}"
+              replace-with: "$2"
+
+      - name: If not already linked, create a new Redmine issue
+        needs: [pr, issuenum]
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'redmine') && needs.issuenum.outputs.issue == github.ref_name }}
+        run: |
+          BODY=$(echo "Linked to [Pull Request $PR_NUM]($PR_URL)
+
+             $PR_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | LC_ALL=UTF-8 sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' -e "s/[\xF0-\xF7].../�/g");
+          jq --null-input \
+             --arg key "$RM_KEY" \
+             --arg subj "$PR_SUBJECT" \
+             --arg desc "$BODY" \
+             --arg proj "$RM_PROJECT_ID" \
+             --arg trac "$RM_TRACKER_ID" \
+             --arg vers "$RM_VERSION_ID" \
+             --arg prnum "$PR_NUM" \
+             --arg fld "$RM_FIELD_ID" \
+             '{key:$key,issue:{project_id:$proj,tracker_id:$trac,subject:$subj,description:$desc,fixed_version_id:$vers,custom_fields:[{value:$prnum,id:$fld}]}}' > body.json
+          curl -s -X POST -H "Content-Type: application/json" -d "@body.json" "$RM_URL/issues.json" > issue.txt
+          TaskId=$(cat issue.txt | jq '.issue.id')
+          if [ -z "$TaskId" ] || [ "$TaskId" == "null" ]; then
+          cat issue.txt
+          exit 1
+          else
+          gh pr edit "$PR_URL" --add-label "redmine"
+          gh pr comment "$PR_URL" -b "Added as [Redmine Task $TaskId]($RM_URL/issues/$TaskId)";
+          fi;
+        env:
+          PR_NUM: ${{ needs.pr.outputs.number }}
+
+      - name: If already linked, update the Redmine issue
+        needs: [pr, issuenum]
+        if: ${{ !contains(github.event.pull_request.labels.*.name, 'redmine') && needs.issuenum.outputs.issue != github.ref_name }}
+        run: |
