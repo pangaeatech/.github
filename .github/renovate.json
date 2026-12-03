@@ -3,21 +3,11 @@
   "extends": ["github>pangaeatech/.github"],
   "baseBranchPatterns": ["main"],
   "branchPrefix": "renovate/",
-  "enabledManagers": ["npm", "nvm", "custom.regex", "dockerfile"],
-  "dockerfile": {
-    "managerFilePatterns": ["/(^|/).*\\.dockerfile$/"]
-  },
+  "enabledManagers": ["npm", "nvm"],
   "packageRules": [
     {
       "groupName": "action-validator",
       "matchPackageNames": ["@action-validator/{/,}**"]
-    },
-    {
-      "matchDatasources": ["docker"],
-      "additionalBranchPrefix": "build/",
-      "commitMessagePrefix": "[Build] ",
-      "rangeStrategy": "replace",
-      "draftPR": false
     }
   ]
 }
