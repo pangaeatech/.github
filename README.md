@@ -136,7 +136,7 @@ jobs:
             rm_key: ${{ secrets.REDMINE_API_KEY }}
 ```
 
-### 4. [Edit Redmine](.github/workflows/edit-redmine.yml)
+### 5. [Edit Redmine](.github/workflows/edit-redmine.yml)
 
 Changes the titles and descriptions of any issues in your [Redmine](https://redmine.org/) deployment which are linked to the specified pull request.
 
