@@ -20,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - run: gh pr view || gh pr create -B "main" -t "${{ github.ref_name }}" -b ""
+      - run: |
+          if ! gh pr view --json state --jq '.state' | grep -qx 'OPEN'; then
+            gh pr create -B "main" -t "${{ github.ref_name }}" -b ""
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
