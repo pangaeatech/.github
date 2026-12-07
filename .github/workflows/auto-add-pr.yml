@@ -3,7 +3,7 @@ concurrency: auto-pr-${{ github.ref }}
 on:
   push:
     branches-ignore:
-      - "main"
+      - main
       - "dependabot/**"
       - "renovate/**"
       - "whitesource/**"
@@ -16,13 +16,8 @@ permissions:
 
 jobs:
   pull-request:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - run: |
-          if ! gh pr view --json state --jq '.state' | grep -qx 'OPEN'; then
-            gh pr create -B "main" -t "${{ github.ref_name }}" -b ""
-          fi
-        env:
-          GH_TOKEN: ${{ github.token }}
+    uses: ./.github/workflows/create-pull-request.yml
+    with:
+      base_branch: main
+      draft: false
+      labels: "auto-pr"
