@@ -2,7 +2,7 @@
 #
 # Example Usage:
 # --------------
-# name: My favorite workflow
+# name: Add To Redmine
 # on:
 #   pull_request:
 #     types: [opened]

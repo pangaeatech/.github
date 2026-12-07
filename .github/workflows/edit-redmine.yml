@@ -1,8 +1,8 @@
-# Updates the title and description of any issues in Redmine linked to the specified pull request.
+# Changes the title and description of any issues in Redmine linked to the specified pull request.
 #
 # Example Usage:
 # --------------
-# name: My favorite workflow
+# name: Edit Redmine
 # on:
 #   pull_request:
 #     types: [edited]
@@ -24,7 +24,7 @@
 #     secrets:
 #       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
-name: Update Redmine
+name: Edit Redmine
 on:
   workflow_call:
     inputs:
@@ -71,7 +71,7 @@ jobs:
   annotate:
     runs-on: ubuntu-latest
     steps:
-      - name: Update task in Redmine
+      - name: Edit task in Redmine
         run: |
           sudo apt-get install -y jq curl pandoc
           SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
