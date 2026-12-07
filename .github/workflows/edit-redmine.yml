@@ -70,18 +70,19 @@ on:
 jobs:
   annotate:
     runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/images/rmsync:latest
+
     steps:
       - name: Edit task in Redmine
         run: |
-          sudo apt-get install -y jq curl pandoc
           SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
           BODY=$(echo "Linked to [Pull Request $PR_NUM]($PR_URL)
 
              $PR_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | LC_ALL=UTF-8 sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' -e "s/[\xF0-\xF7].../�/g");
-          jq --null-input --arg key "$RM_KEY" --arg subj "$SUBJ" --arg desc "$BODY" '{key:$key,issue:{subject:$subj,description:$desc}}' > body.json
-          curl -s -X GET -H "X-Redmine-API-Key: ${RM_KEY}" "$RM_URL/issues.json?project_id=${RM_PROJ}&cf_${RM_FIELD_ID}=${PR_NUM}&status_id=*" > issues.txt
-          for RM_ISSUE in $(cat issues.txt | jq '.issues[]?.id'); do
-          curl -s -X PUT -H "Content-Type: application/json" -d "@body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
+          jq --null-input --arg key "$RM_KEY" --arg subj "$SUBJ" --arg desc "$BODY" '{key:$key,issue:{subject:$subj,description:$desc}}' > /tmp/body.json
+          curl -s -X GET -H "X-Redmine-API-Key: ${RM_KEY}" "$RM_URL/issues.json?project_id=${RM_PROJ}&cf_${RM_FIELD_ID}=${PR_NUM}&status_id=*" > /tmp/issues.txt
+          for RM_ISSUE in $(cat /tmp/issues.txt | jq '.issues[]?.id'); do
+          curl -s -X PUT -H "Content-Type: application/json" -d "@/tmp/body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
           done;
         env:
           PR_URL: ${{ inputs.pr_url }}

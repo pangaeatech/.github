@@ -81,10 +81,11 @@ on:
 jobs:
   annotate:
     runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/images/rmsync:latest
+
     steps:
       - name: Add task to redmine
         run: |
-          sudo apt-get install -y jq curl pandoc
           SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
           BODY=$(echo "Linked to [Pull Request $PR_NUM]($PR_URL)
 
@@ -98,11 +99,11 @@ jobs:
              --arg vers "$RM_VERSION_ID" \
              --arg prnum "$PR_NUM" \
              --arg fld "$RM_FIELD_ID" \
-             '{key:$key,issue:{project_id:$proj,tracker_id:$trac,subject:$subj,description:$desc,fixed_version_id:$vers,custom_fields:[{value:$prnum,id:$fld}]}}' > body.json
-          curl -s -X POST -H "Content-Type: application/json" -d "@body.json" "$RM_URL/issues.json" > issue.txt
-          TaskId=$(cat issue.txt | jq '.issue.id')
+             '{key:$key,issue:{project_id:$proj,tracker_id:$trac,subject:$subj,description:$desc,fixed_version_id:$vers,custom_fields:[{value:$prnum,id:$fld}]}}' > /tmp/body.json
+          curl -s -X POST -H "Content-Type: application/json" -d "@/tmp/body.json" "$RM_URL/issues.json" > /tmp/issue.txt
+          TaskId=$(cat /tmp/issue.txt | jq '.issue.id')
           if [ -z "$TaskId" ] || [ "$TaskId" == "null" ]; then
-          cat issue.txt
+          cat /tmp/issue.txt
           exit 1
           else
           gh pr comment "$PR_URL" -b "Added as [Redmine Task $TaskId]($RM_URL/issues/$TaskId)";
