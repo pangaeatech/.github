@@ -48,8 +48,8 @@ jobs:
       pr_num: ${{ needs.pull-request.outputs.pr_num }}
       pr_url: ${{ needs.pull-request.outputs.pr_url }}
       rm_issue: ${{ needs.extractnum.outputs.issue }}
-      rm_url: "https://redmine.mycompany.com" # Set to your URL
-      rm_field_id: 11 # Set to your field id
+      rm_url: ${{ vars.REDMINE_URL }}
+      rm_field_id: ${{ vars.REDMINE_FIELD_ID }}
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
@@ -61,10 +61,10 @@ jobs:
       pr_num: ${{ needs.pull-request.outputs.pr_num }}
       pr_url: ${{ needs.pull-request.outputs.pr_url }}
       pr_subject: ${{ github.ref_name }}
-      rm_url: "https://redmine.mycompany.com" # Set to your URL
-      rm_project_id: "projectid" # Set to your project id
-      rm_field_id: 11 # Set to your field id
-      rm_tracker_id: 13 # Set to your tracker id (optional)
-      rm_version_id: 10 # Set to your version id (optional)
+      rm_url: ${{ vars.REDMINE_URL }}
+      rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
+      rm_tracker_id: ${{ vars.REDMINE_TRACKER_ID }}
+      rm_version_id: ${{ vars.REDMINE_VERSION_ID }}
+      rm_field_id: ${{ vars.REDMINE_FIELD_ID }}
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
