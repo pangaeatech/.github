@@ -3,7 +3,7 @@
 #
 # Example Usage:
 # --------------
-# name: My favorite workflow
+# name: Annotate Dependabot NPM Dependencies
 # on:
 #   pull_request:
 #     types: [opened, synchronize, reopened]

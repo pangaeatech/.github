@@ -1,0 +1,88 @@
+# Creates a new pull request if one does not already exist or if the existing
+# one was closed or merged.
+#
+# Example Usage:
+# --------------
+# name: Auto PR
+# concurrency: auto-pr-${{ github.ref }}
+# on:
+#   push:
+#     branches-ignore:
+#       - main
+#       - "dependabot/**"
+#       - "renovate/**"
+# jobs:
+#   add-pr:
+#     permissions:
+#       contents: read
+#       pull-requests: write
+#       checks: read
+#       statuses: read
+#     uses: pangaeatech/.github/.github/workflows/create-pull-request.yml@main
+#     with:
+#       base_branch: main
+#       draft: false
+#       labels: "auto-pr"
+
+name: Create Pull Request
+on:
+  workflow_call:
+    inputs:
+      base_branch:
+        description: The branch to create the Pull Request against
+        type: string
+        default: main
+        required: false
+      draft:
+        description: Whether to create the Pull Request as draft
+        type: boolean
+        default: false
+        required: false
+      labels:
+        description: Labels to add to the Pull Request (comma-separated, optional)
+        type: string
+        default: ""
+        required: false
+    outputs:
+      pr_url:
+        description: The URL of the Pull Request (new or existing)
+        value: ${{ jobs.pull-request.outputs.pr_url }}
+      pr_num:
+        description: The number of the Pull Request (new or existing)
+        value: ${{ jobs.pull-request.outputs.pr_num }}
+      pr_created:
+        description: Whether the Pull Request was created (true) or already existed (false)
+        value: ${{ jobs.pull-request.outputs.pr_created }}
+
+jobs:
+  pull-request:
+    runs-on: ubuntu-latest
+    outputs:
+      pr_url: ${{ steps.open-pr.outputs.pr_url }}
+      pr_num: ${{ steps.open-pr.outputs.pr_num }}
+      pr_created: ${{ steps.open-pr.outputs.pr_created }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: open-pr
+        run: |
+          if ! gh pr view --json state --jq '.state' | grep -qx 'OPEN'; then
+            if [ "${{ inputs.draft }}" = "true" ]; then
+              gh pr create -d -B "${{ inputs.base_branch }}" -t "${{ github.ref_name }}" -b ""
+            else
+              gh pr create -B "${{ inputs.base_branch}}" -t "${{ github.ref_name }}" -b ""
+            fi
+
+            if [ -n "${{ inputs.labels }}" ]; then
+              gh pr edit --add-label "${{ inputs.labels }}"
+            fi
+
+            echo "pr_created=true" >> $GITHUB_OUTPUT
+          else
+            echo "pr_created=false" >> $GITHUB_OUTPUT
+          fi
+
+          echo "pr_num=$(gh pr view --json number -q .number || echo "")" >> $GITHUB_OUTPUT
+          echo "pr_url=$(gh pr view --json url -q .url || echo "")" >> $GITHUB_OUTPUT
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,8 +1,8 @@
-# Updates the title and description of any issues in Redmine linked to the specified pull request.
+# Changes the title and description of any issues in Redmine linked to the specified pull request.
 #
 # Example Usage:
 # --------------
-# name: My favorite workflow
+# name: Edit Redmine
 # on:
 #   pull_request:
 #     types: [edited]
@@ -24,7 +24,7 @@
 #     secrets:
 #       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
-name: Update Redmine
+name: Edit Redmine
 on:
   workflow_call:
     inputs:
@@ -73,7 +73,7 @@ jobs:
     container: ghcr.io/pangaeatech/images/rmsync:latest
 
     steps:
-      - name: Update task in Redmine
+      - name: Edit task in Redmine
         run: |
           SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
           BODY=$(echo "Linked to [Pull Request $PR_NUM]($PR_URL)

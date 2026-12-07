@@ -17,10 +17,8 @@ permissions:
 
 jobs:
   pull-request:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - run: gh pr view || gh pr create -B $default-branch -t "${{ github.ref_name }}" -b ""
-        env:
-          GH_TOKEN: ${{ github.token }}
+    uses: pangaeatech/.github/.github/workflows/create-pull-request.yml@main
+    with:
+      base_branch: $default-branch
+      draft: false
+      labels: "auto-pr"
