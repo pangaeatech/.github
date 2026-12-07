@@ -69,10 +69,11 @@ on:
 jobs:
   annotate:
     runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/rmsync:latest
+
     steps:
       - name: Link task to redmine
         run: |
-          sudo apt-get install -y jq curl
           BODY=$(echo "Linked to \"Pull Request $PR_NUM\":$PR_URL")
           jq --null-input \
              --arg key "$RM_KEY" \

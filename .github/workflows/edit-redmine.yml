@@ -70,10 +70,11 @@ on:
 jobs:
   annotate:
     runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/rmsync:latest
+
     steps:
       - name: Update task in Redmine
         run: |
-          sudo apt-get install -y jq curl pandoc
           SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
           BODY=$(echo "Linked to [Pull Request $PR_NUM]($PR_URL)
 
