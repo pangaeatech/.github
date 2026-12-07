@@ -81,7 +81,7 @@ on:
 jobs:
   annotate:
     runs-on: ubuntu-latest
-    container: ghcr.io/pangaeatech/rmsync:latest
+    container: ghcr.io/pangaeatech/images/rmsync:latest
 
     steps:
       - name: Add task to redmine
