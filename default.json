@@ -240,6 +240,11 @@
       "draftPR": false
     },
     {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/pangaeatech/images/**"],
+      "minimumReleaseAge": null
+    },
+    {
       "matchUpdateTypes": ["pin", "pinDigest"],
       "groupName": "Pin Dependencies"
     },
