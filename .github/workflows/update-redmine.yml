@@ -83,6 +83,7 @@ jobs:
           for RM_ISSUE in $(cat /tmp/issues.txt | jq '.issues[]?.id'); do
           curl -s -X PUT -H "Content-Type: application/json" -d "@/tmp/body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
           done;
+        shell: bash
         env:
           PR_NUM: ${{ inputs.pr_num }}
           CMT_URL: ${{ inputs.cmt_url }}

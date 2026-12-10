@@ -49,7 +49,7 @@ jobs:
       pr_url: ${{ needs.pull-request.outputs.pr_url }}
       rm_issue: ${{ needs.extractnum.outputs.issue }}
       rm_url: ${{ vars.REDMINE_URL }}
-      rm_field_id: ${{ vars.REDMINE_FIELD_ID }}
+      rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
@@ -63,8 +63,8 @@ jobs:
       pr_subject: ${{ github.ref_name }}
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
-      rm_tracker_id: ${{ vars.REDMINE_TRACKER_ID }}
-      rm_version_id: ${{ vars.REDMINE_VERSION_ID }}
-      rm_field_id: ${{ vars.REDMINE_FIELD_ID }}
+      rm_tracker_id: ${{ fromJSON(vars.REDMINE_TRACKER_ID) }}
+      rm_version_id: ${{ fromJSON(vars.REDMINE_VERSION_ID) }}
+      rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}

@@ -84,5 +84,6 @@ jobs:
 
           echo "pr_num=$(gh pr view --json number -q .number || echo "")" >> $GITHUB_OUTPUT
           echo "pr_url=$(gh pr view --json url -q .url || echo "")" >> $GITHUB_OUTPUT
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
