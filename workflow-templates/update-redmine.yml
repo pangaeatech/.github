@@ -24,7 +24,7 @@ jobs:
       cmt_body: ${{github.event.comment.body}}
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
-      rm_field_id: ${{ vars.REDMINE_FIELD_ID }}
+      rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
@@ -39,7 +39,7 @@ jobs:
       cmt_body: ${{github.event.comment.body}}
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
-      rm_field_id: ${{ vars.REDMINE_FIELD_ID }}
+      rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
@@ -54,7 +54,7 @@ jobs:
       cmt_body: ${{github.event.review.body}}
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
-      rm_field_id: ${{ vars.REDMINE_FIELD_ID }}
+      rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
@@ -68,7 +68,7 @@ jobs:
       cmt_action: "Set the PR to: **${{github.event.action}}**"
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
-      rm_field_id: ${{ vars.REDMINE_FIELD_ID }}
+      rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
@@ -82,7 +82,7 @@ jobs:
       cmt_action: "Set the PR to: **merged**"
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
-      rm_field_id: ${{ vars.REDMINE_FIELD_ID }}
+      rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
@@ -96,6 +96,6 @@ jobs:
       pr_body: ${{github.event.pull_request.body}}
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
-      rm_field_id: ${{ vars.REDMINE_FIELD_ID }}
+      rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
