@@ -83,6 +83,7 @@ jobs:
              '{key:$key,issue:{notes:$body,custom_fields:[{value:$prnum,id:$fld}]}}' > /tmp/body.json
           curl -s -X PUT -H "Content-Type: application/json" -d "@/tmp/body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
           gh pr comment "$PR_URL" -b "Linked to [Redmine Task ${RM_ISSUE}]($RM_URL/issues/${RM_ISSUE})";
+        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           PR_NUM: ${{ inputs.pr_num }}

@@ -63,6 +63,7 @@ jobs:
           fi;
           echo "\`\`\`" >> body.txt;
           gh pr comment "$PR_URL" -F body.txt;
+        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           PR_DIR: ${{ steps.metadata.outputs.directory }}

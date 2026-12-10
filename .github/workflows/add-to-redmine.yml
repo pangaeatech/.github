@@ -108,6 +108,7 @@ jobs:
           else
           gh pr comment "$PR_URL" -b "Added as [Redmine Task $TaskId]($RM_URL/issues/$TaskId)";
           fi;
+        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           PR_NUM: ${{ inputs.pr_num }}
@@ -128,6 +129,7 @@ jobs:
           gh pr ready "$PR_URL" --undo
           SUBJ=$(echo "$SUBJECT" | sed -e "s/^$PREFIX//i")
           gh pr edit "$PR_URL" --title "$SUBJ"
+        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           SUBJECT: "${{ inputs.pr_subject }}"
