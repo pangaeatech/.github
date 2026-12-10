@@ -70,7 +70,7 @@ on:
 jobs:
   annotate:
     runs-on: ubuntu-latest
-    container: ghcr.io/pangaeatech/images/rmsync:v1.2.2
+    container: ghcr.io/pangaeatech/images/rmsync:latest
 
     steps:
       - name: Update task in Redmine
