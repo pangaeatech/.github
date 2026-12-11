@@ -25,10 +25,7 @@
 #       rm_version_id: 10
 #       rm_field_id: 11
 #       rm_pct_done: 90
-#       rm_assign_to_id: 5
 #       rm_status_id: 1
-#       rm_priority_id: 2
-#       rm_category_id: 3
 #       draft_prefix: "DRAFT: "
 #       labels: "redmine-added"
 #     secrets:
@@ -78,20 +75,8 @@ on:
         # The redmine percentage done to set the issue to (optional)
         required: false
         type: number
-      rm_assign_to_id:
-        # The redmine user ID to assign the issue to (optional)
-        required: false
-        type: number
       rm_status_id:
         # The redmine status ID to set the issue to (optional)
-        required: false
-        type: number
-      rm_priority_id:
-        # The redmine priority ID to set the issue to (optional)
-        required: false
-        type: number
-      rm_category_id:
-        # The redmine category ID to set the issue to (optional)
         required: false
         type: number
       draft_prefix:
@@ -131,11 +116,8 @@ jobs:
              --arg prnum "$PR_NUM" \
              --arg fld "$RM_FIELD_ID" \
              --arg pct "$RM_PCT_DONE" \
-             --arg asgn "$RM_ASSIGN_TO_ID" \
              --arg stat "$RM_STATUS_ID" \
-             --arg pri "$RM_PRIORITY_ID" \
-             --arg cat "$RM_CATEGORY_ID" \
-             '{key:$key,issue:{project_id:$proj,tracker_id:$trac,subject:$subj,description:$desc,fixed_version_id:$vers,done_ratio:$pct,assigned_to_id:$asgn,status_id:$stat,priority_id:$pri,category_id:$cat,custom_fields:[{value:$prnum,id:$fld}]}}' > /tmp/body.json
+             '{key:$key,issue:{project_id:$proj,tracker_id:$trac,subject:$subj,description:$desc,fixed_version_id:$vers,done_ratio:$pct,status_id:$stat,custom_fields:[{value:$prnum,id:$fld}]}}' > /tmp/body.json
           curl -s -X POST -H "Content-Type: application/json" -d "@/tmp/body.json" "$RM_URL/issues.json" > /tmp/issue.txt
           TaskId=$(cat /tmp/issue.txt | jq '.issue.id')
 
@@ -161,10 +143,7 @@ jobs:
           RM_VERSION_ID: ${{ inputs.rm_version_id }}
           RM_FIELD_ID: ${{ inputs.rm_field_id }}
           RM_PCT_DONE: ${{ inputs.rm_pct_done }}
-          RM_ASSIGN_TO_ID: ${{ inputs.rm_assign_to_id }}
           RM_STATUS_ID: ${{ inputs.rm_status_id }}
-          RM_PRIORITY_ID: ${{ inputs.rm_priority_id }}
-          RM_CATEGORY_ID: ${{ inputs.rm_category_id }}
           RM_URL: ${{ inputs.rm_url }}
           RM_KEY: ${{ secrets.rm_key }}
           PREFIX: "${{ inputs.draft_prefix || 'WIP ' }}"
