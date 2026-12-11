@@ -9,6 +9,10 @@ on:
   pull_request:
     types: [closed, reopened, converted_to_draft, ready_for_review, review_requested, edited]
 
+concurrency:
+  group: add-to-redmine-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
