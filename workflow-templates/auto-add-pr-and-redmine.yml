@@ -68,7 +68,7 @@ jobs:
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
       rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
-      rm_pctdone: ${{ fromJSON(vars.REDMINE_DONE) }}
+      rm_pct_done: ${{ fromJSON(vars.REDMINE_DONE) }}
       rm_status_id: ${{ fromJSON(vars.REDMINE_STATUS_ID) }}
       labels: redmine
     secrets:
