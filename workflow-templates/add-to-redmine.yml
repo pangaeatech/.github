@@ -9,8 +9,25 @@ permissions:
   repository-projects: read
 
 jobs:
+  determine-tracker-id:
+    if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') }}
+    runs-on: ubuntu-latest
+    outputs:
+      tracker_id: ${{ steps.set-tracker-id.outputs.tracker_id }}
+    steps:
+      - id: set-tracker-id
+        run: |
+          if [[ "${{ github.event.pull_request.user.login }}" == "dependabot[bot]" ]]; then
+            echo "tracker_id=${{ vars.REDMINE_SECURITY_ID }}" >> $GITHUB_OUTPUT
+          elif [[ "${{ github.event.pull_request.title }}" == *"[SECURITY]"* ]]; then
+            echo "tracker_id=${{ vars.REDMINE_SECURITY_ID }}" >> $GITHUB_OUTPUT
+          else
+            echo "tracker_id=${{ vars.REDMINE_TRACKER_ID }}" >> $GITHUB_OUTPUT
+          fi
+
   add-to-redmine:
     if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') }}
+    needs: determine-tracker-id
     uses: pangaeatech/.github/.github/workflows/add-to-redmine.yml@main
     with:
       pr_num: ${{ github.event.pull_request.number }}
@@ -19,7 +36,7 @@ jobs:
       pr_body: ${{ github.event.pull_request.body }}
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
-      rm_tracker_id: ${{ fromJSON(vars.REDMINE_TRACKER_ID) }}
+      rm_tracker_id: ${{ fromJSON(needs.determine-tracker-id.outputs.tracker_id) }}
       rm_version_id: ${{ fromJSON(vars.REDMINE_VERSION_ID) }}
       rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
       labels: redmine
