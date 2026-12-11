@@ -91,7 +91,7 @@ jobs:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
   update-issue:
-    if: ${{ github.event_name == 'pull_request' && github.event.action == 'edited' && endsWith(github.event.pull_request.user.login, '[bot]') }}
+    if: ${{ github.event_name == 'pull_request' && github.event.action == 'edited' && endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.login != 'github-actions[bot]' }}
     uses: pangaeatech/.github/.github/workflows/edit-redmine.yml@main
     with:
       pr_num: ${{github.event.pull_request.number}}
