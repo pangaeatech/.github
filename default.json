@@ -5,7 +5,7 @@
   "branchPrefix": "renovate/",
   "configMigration": true,
   "dependencyDashboard": { "enabled": true },
-  "enabledManagers": ["custom.regex", "npm"],
+  "enabledManagers": ["custom.regex", "npm", "github-actions"],
   "branchConcurrentLimit": 0,
   "lockFileMaintenance": { "enabled": true, "schedule": ["* 5-9 * * 1"] },
   "timezone": "America/Chicago",
@@ -41,7 +41,15 @@
       "draftPR": false
     },
     {
-      "matchCategories": ["ci", "cd", "node", "engines"],
+      "matchDepTypes": ["engines"],
+      "rangeStrategy": "replace",
+      "additionalBranchPrefix": "build/",
+      "commitMessagePrefix": "[Build] ",
+      "groupName": "build",
+      "draftPR": false
+    },
+    {
+      "matchCategories": ["ci", "cd", "node", "iac", "docker"],
       "rangeStrategy": "replace",
       "additionalBranchPrefix": "build/",
       "commitMessagePrefix": "[Build] ",
@@ -240,6 +248,11 @@
       "draftPR": false
     },
     {
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/pangaeatech/images/**"],
+      "minimumReleaseAge": null
+    },
+    {
       "matchUpdateTypes": ["pin", "pinDigest"],
       "groupName": "Pin Dependencies"
     },
@@ -299,7 +312,7 @@
     },
     {
       "customType": "regex",
-      "managerFilePatterns": ["/(^|/).*\\.dockerfile$/"],
+      "managerFilePatterns": ["/(^|/)Dockerfile$/", "/(^|/).*\\.dockerfile$/"],
       "matchStrings": [
         "# renovate: datasource=(?<datasource>[a-zA-Z0-9-._]+?) depName=(?<depName>[^\\s]+?)(?: (?:lookupName|packageName)=(?<packageName>[^\\s]+?))?(?: versioning=(?<versioning>[^\\s]+?))?(?: extractVersion=(?<extractVersion>[^\\s]+?))?\\s+ENV\\s+[A-Za-z0-9_]+?_VERSION\\s*=\\s*[\"']?(?<currentValue>.+?)[\"']?\\s"
       ]

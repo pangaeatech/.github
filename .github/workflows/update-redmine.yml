@@ -2,7 +2,7 @@
 #
 # Example Usage:
 # --------------
-# name: My favorite workflow
+# name: Update Redmine
 # on:
 #   pull_request_review:
 #     types: [submitted]
@@ -70,18 +70,20 @@ on:
 jobs:
   annotate:
     runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/images/rmsync:latest
+
     steps:
       - name: Update task in Redmine
         run: |
-          sudo apt-get install -y jq curl pandoc
           BODY=$(echo "[$CMT_USER $CMT_ACT]($CMT_URL)
 
-             $CMT_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | LC_ALL=UTF-8 sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' -e "s/[\xF0-\xF7].../�/g");
-          curl -s -X GET -H "X-Redmine-API-Key: ${RM_KEY}" "$RM_URL/issues.json?project_id=${RM_PROJ}&cf_${RM_FIELD_ID}=${PR_NUM}&status_id=*" > issues.txt
-          jq --null-input --arg key "$RM_KEY" --arg body "$BODY" '{key:$key,issue:{notes:$body}}' > body.json
-          for RM_ISSUE in $(cat issues.txt | jq '.issues[]?.id'); do
-          curl -s -X PUT -H "Content-Type: application/json" -d "@body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
+             $CMT_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' | jq -Rsj 'explode | map(if . > 65535 then 65533 else . end) | implode')
+          curl -s -X GET -H "X-Redmine-API-Key: ${RM_KEY}" "$RM_URL/issues.json?project_id=${RM_PROJ}&cf_${RM_FIELD_ID}=${PR_NUM}&status_id=*" > /tmp/issues.txt
+          jq --null-input --arg key "$RM_KEY" --arg body "$BODY" '{key:$key,issue:{notes:$body}}' > /tmp/body.json
+          for RM_ISSUE in $(cat /tmp/issues.txt | jq '.issues[]?.id'); do
+          curl -s -X PUT -H "Content-Type: application/json" -d "@/tmp/body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
           done;
+        shell: bash
         env:
           PR_NUM: ${{ inputs.pr_num }}
           CMT_URL: ${{ inputs.cmt_url }}

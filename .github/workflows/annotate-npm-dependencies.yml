@@ -3,7 +3,7 @@
 #
 # Example Usage:
 # --------------
-# name: My favorite workflow
+# name: Annotate Dependabot NPM Dependencies
 # on:
 #   pull_request:
 #     types: [opened, synchronize, reopened]
@@ -63,6 +63,7 @@ jobs:
           fi;
           echo "\`\`\`" >> body.txt;
           gh pr comment "$PR_URL" -F body.txt;
+        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           PR_DIR: ${{ steps.metadata.outputs.directory }}

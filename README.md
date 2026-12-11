@@ -12,7 +12,7 @@ identify the direct dependencies that are impacted.
 #### Example Usage:
 
 ```yaml
-name: My favorite workflow
+name: Annotate Dependabot NPM Dependencies
 on:
     pull_request:
         types: [opened, synchronize, reopened]
@@ -40,7 +40,7 @@ for the current pull request. Adds a link to the new issue to the pull request.
 #### Example Usage:
 
 ```yaml
-name: My favorite workflow
+name: Add to Redmine
 on:
     pull_request:
         types: [opened]
@@ -72,7 +72,7 @@ Links the pull request to an existing issue in your [Redmine](https://redmine.or
 #### Example Usage:
 
 ```yaml
-name: My favorite workflow
+name: Link to Redmine
 on:
   pull_request:
     types: [opened]
@@ -114,7 +114,7 @@ Updates any issues in your [Redmine](https://redmine.org/) deployment which are 
 #### Example Usage:
 
 ```yaml
-name: My favorite workflow
+name: Update Redmine
 on:
     pull_request_review:
         types: [submitted]
@@ -136,14 +136,14 @@ jobs:
             rm_key: ${{ secrets.REDMINE_API_KEY }}
 ```
 
-### 4. [Edit Redmine](.github/workflows/edit-redmine.yml)
+### 5. [Edit Redmine](.github/workflows/edit-redmine.yml)
 
 Changes the titles and descriptions of any issues in your [Redmine](https://redmine.org/) deployment which are linked to the specified pull request.
 
 #### Example Usage:
 
 ```yaml
-name: My favorite workflow
+name: Edit Redmine
 on:
     pull_request_review:
         types: [submitted]
@@ -163,4 +163,33 @@ jobs:
             rm_field_id: 11
         secrets:
             rm_key: ${{ secrets.REDMINE_API_KEY }}
+```
+
+### 6. [Create Pull Request](.github/workflows/create-pull-request.yml)
+
+Creates a new pull request if one does not already exist or if the existing one was closed or merged.
+
+#### Example Usage:
+
+```yaml
+name: Auto PR
+concurrency: auto-pr-${{ github.ref }}
+on:
+    push:
+        branches-ignore:
+            - main
+            - "dependabot/**"
+            - "renovate/**"
+jobs:
+    add-pr:
+        permissions:
+            contents: read
+            pull-requests: write
+            checks: read
+            statuses: read
+        uses: pangaeatech/.github/.github/workflows/create-pull-request.yml@main
+        with:
+            base_branch: main
+            draft: false
+            labels: "auto-pr"
 ```

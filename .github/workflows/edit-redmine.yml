@@ -1,8 +1,8 @@
-# Updates the title and description of any issues in Redmine linked to the specified pull request.
+# Changes the title and description of any issues in Redmine linked to the specified pull request.
 #
 # Example Usage:
 # --------------
-# name: My favorite workflow
+# name: Edit Redmine
 # on:
 #   pull_request:
 #     types: [edited]
@@ -24,7 +24,7 @@
 #     secrets:
 #       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
-name: Update Redmine
+name: Edit Redmine
 on:
   workflow_call:
     inputs:
@@ -70,22 +70,24 @@ on:
 jobs:
   annotate:
     runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/images/rmsync:latest
+
     steps:
-      - name: Update task in Redmine
+      - name: Edit task in Redmine
         run: |
-          sudo apt-get install -y jq curl pandoc
           SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
           BODY=$(echo "Linked to [Pull Request $PR_NUM]($PR_URL)
 
-             $PR_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | LC_ALL=UTF-8 sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' -e "s/[\xF0-\xF7].../�/g");
-          jq --null-input --arg key "$RM_KEY" --arg subj "$SUBJ" --arg desc "$BODY" '{key:$key,issue:{subject:$subj,description:$desc}}' > body.json
-          curl -s -X GET -H "X-Redmine-API-Key: ${RM_KEY}" "$RM_URL/issues.json?project_id=${RM_PROJ}&cf_${RM_FIELD_ID}=${PR_NUM}&status_id=*" > issues.txt
-          for RM_ISSUE in $(cat issues.txt | jq '.issues[]?.id'); do
-          curl -s -X PUT -H "Content-Type: application/json" -d "@body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
+             $PR_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' | jq -Rsj 'explode | map(if . > 65535 then 65533 else . end) | implode')
+          jq --null-input --arg key "$RM_KEY" --arg subj "$SUBJ" --arg desc "$BODY" '{key:$key,issue:{subject:$subj,description:$desc}}' > /tmp/body.json
+          curl -s -X GET -H "X-Redmine-API-Key: ${RM_KEY}" "$RM_URL/issues.json?project_id=${RM_PROJ}&cf_${RM_FIELD_ID}=${PR_NUM}&status_id=*" > /tmp/issues.txt
+          for RM_ISSUE in $(cat /tmp/issues.txt | jq '.issues[]?.id'); do
+          curl -s -X PUT -H "Content-Type: application/json" -d "@/tmp/body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
           done;
+        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
-          PR_NUM: ${{ Inputs.pr_num }}
+          PR_NUM: ${{ inputs.pr_num }}
           PR_SUBJECT: ${{ inputs.pr_subject }}
           PR_BODY: ${{ inputs.pr_body }}
           RM_PROJ: ${{ inputs.rm_project_id }}

@@ -1,5 +1,4 @@
-name: Automatically Create PR and Add to Redmine on New Branches
-concurrency: auto-pr-${{ github.ref }}
+name: Automatically Create PR and Add to Redmine on New Branches (excluding [bot] branches)
 on:
   push:
     branches-ignore:
@@ -8,6 +7,10 @@ on:
       - "renovate/**"
       - "whitesource/**"
       # Add any other branches you want to ignore
+
+concurrency:
+  group: auto-pr-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -19,23 +22,11 @@ permissions:
 
 jobs:
   pull-request:
-    runs-on: ubuntu-latest
-    outputs:
-      pr_url: ${{ steps.open-pr.outputs.pr_url }}
-      pr_num: ${{ steps.open-pr.outputs.pr_number }}
-      pr_created: ${{ steps.open-pr.outputs.pr_created }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: open-pr
-        run: |
-          gh pr view && echo "pr_created=false" >> $GITHUB_OUTPUT || {
-            gh pr create -d -B $default-branch -t "${{ github.ref_name }}" -b ""
-            echo "pr_number=$(gh pr view --json number -q .number || echo "")" >> $GITHUB_OUTPUT
-            echo "pr_url=$(gh pr view --json url -q .url || echo "")" >> $GITHUB_OUTPUT
-            echo "pr_created=true" >> $GITHUB_OUTPUT
-          }
-        env:
-          GH_TOKEN: ${{ github.token }}
+    uses: pangaeatech/.github/.github/workflows/create-pull-request.yml@main
+    with:
+      base_branch: $default-branch
+      draft: true
+      labels: "auto-pr"
 
   extractnum:
     needs: pull-request
@@ -60,8 +51,9 @@ jobs:
       pr_num: ${{ needs.pull-request.outputs.pr_num }}
       pr_url: ${{ needs.pull-request.outputs.pr_url }}
       rm_issue: ${{ needs.extractnum.outputs.issue }}
-      rm_url: "https://redmine.mycompany.com" # Set to your URL
-      rm_field_id: 11 # Set to your field id
+      rm_url: ${{ vars.REDMINE_URL }}
+      rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
+      labels: redmine
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
@@ -73,10 +65,11 @@ jobs:
       pr_num: ${{ needs.pull-request.outputs.pr_num }}
       pr_url: ${{ needs.pull-request.outputs.pr_url }}
       pr_subject: ${{ github.ref_name }}
-      rm_url: "https://redmine.mycompany.com" # Set to your URL
-      rm_project_id: "projectid" # Set to your project id
-      rm_field_id: 11 # Set to your field id
-      rm_tracker_id: 13 # Set to your tracker id (optional)
-      rm_version_id: 10 # Set to your version id (optional)
+      rm_url: ${{ vars.REDMINE_URL }}
+      rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
+      rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
+      rm_pct_done: ${{ fromJSON(vars.REDMINE_DONE) }}
+      rm_status_id: ${{ fromJSON(vars.REDMINE_STATUS_ID) }}
+      labels: redmine
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}

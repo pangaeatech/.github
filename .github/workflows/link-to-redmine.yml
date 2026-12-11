@@ -2,7 +2,7 @@
 #
 # Example Usage:
 # --------------
-# name: My favorite workflow
+# name: Link To Redmine
 # on:
 #   pull_request:
 #     types: [opened]
@@ -33,6 +33,7 @@
 #       rm_url: "https://redmine.mycompany.com/"
 #       rm_issue: ${{ needs.extractnum.outputs.issue }}
 #       rm_field_id: 11
+#       labels: "redmine-linked"
 #     secrets:
 #       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
@@ -60,6 +61,10 @@ on:
         # The redmine custom field ID to store the PR number in
         required: true
         type: number
+      labels:
+        description: Labels to add to the Pull Request (comma-separated, optional)
+        type: string
+        default: ""
     secrets:
       rm_key:
         # The REST API Key of the redmine user to post as
@@ -69,19 +74,26 @@ on:
 jobs:
   annotate:
     runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/images/rmsync:latest
+
     steps:
       - name: Link task to redmine
         run: |
-          sudo apt-get install -y jq curl
           BODY=$(echo "Linked to \"Pull Request $PR_NUM\":$PR_URL")
           jq --null-input \
              --arg key "$RM_KEY" \
              --arg body "$BODY" \
              --arg prnum "$PR_NUM" \
              --arg fld "$RM_FIELD_ID" \
-             '{key:$key,issue:{notes:$body,custom_fields:[{value:$prnum,id:$fld}]}}' > body.json
-          curl -s -X PUT -H "Content-Type: application/json" -d "@body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
+             '{key:$key,issue:{notes:$body,custom_fields:[{value:$prnum,id:$fld}]}}' > /tmp/body.json
+          curl -s -X PUT -H "Content-Type: application/json" -d "@/tmp/body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
+
           gh pr comment "$PR_URL" -b "Linked to [Redmine Task ${RM_ISSUE}]($RM_URL/issues/${RM_ISSUE})";
+
+          if [ -n "${{ inputs.labels }}" ]; then
+            gh pr edit --add-label "${{ inputs.labels }}" || echo "Failed to add labels to the PR"
+          fi
+        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           PR_NUM: ${{ inputs.pr_num }}
