@@ -1,5 +1,4 @@
 name: Automatically Create PR and Add to Redmine on New Branches
-concurrency: auto-pr-${{ github.ref }}
 on:
   push:
     branches-ignore:
@@ -8,6 +7,10 @@ on:
       - "renovate/**"
       - "whitesource/**"
       # Add any other branches you want to ignore
+
+concurrency:
+  group: auto-pr-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
