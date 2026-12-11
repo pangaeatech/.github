@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   determine-tracker-id:
-    if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') }}
+    if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.login != 'github-actions[bot]' }}
     runs-on: ubuntu-latest
     outputs:
       tracker_id: ${{ steps.set-tracker-id.outputs.tracker_id }}
@@ -26,7 +26,7 @@ jobs:
           fi
 
   add-to-redmine:
-    if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') }}
+    if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.login != 'github-actions[bot]' }}
     needs: determine-tracker-id
     uses: pangaeatech/.github/.github/workflows/add-to-redmine.yml@main
     with:
@@ -39,6 +39,8 @@ jobs:
       rm_tracker_id: ${{ fromJSON(needs.determine-tracker-id.outputs.tracker_id) }}
       rm_version_id: ${{ fromJSON(vars.REDMINE_VERSION_ID) }}
       rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
+      rm_pct_done: ${{ fromJSON(vars.REDMINE_BOT_DONE) }}
+      rm_status_id: ${{ fromJSON(vars.REDMINE_BOT_STATUS_ID) }}
       labels: redmine
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
