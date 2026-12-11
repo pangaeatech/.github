@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   determine-tracker-id:
+    if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') }}
     runs-on: ubuntu-latest
     outputs:
       tracker_id: ${{ steps.set-tracker-id.outputs.tracker_id }}
@@ -26,6 +27,7 @@ jobs:
 
   add-to-redmine:
     if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') }}
+    needs: determine-tracker-id
     uses: pangaeatech/.github/.github/workflows/add-to-redmine.yml@main
     with:
       pr_num: ${{ github.event.pull_request.number }}
