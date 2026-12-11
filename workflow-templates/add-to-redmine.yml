@@ -22,5 +22,6 @@ jobs:
       rm_tracker_id: ${{ fromJSON(vars.REDMINE_TRACKER_ID) }}
       rm_version_id: ${{ fromJSON(vars.REDMINE_VERSION_ID) }}
       rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
+      labels: redmine
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
