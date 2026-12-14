@@ -22,7 +22,7 @@ jobs:
         permissions:
             contents: read
             pull-requests: write
-        uses: pangaeatech/.github/.github/workflows/annotate-npm-dependencies.yml@main
+        uses: pangaeatech/.github/.github/workflows/annotate-npm-dependencies.yml@v5
         with:
             pr_url: ${{github.event.pull_request.html_url}}
             branch: ${{github.head_ref}}
@@ -50,7 +50,7 @@ jobs:
         permissions:
             contents: read
             pull-requests: write
-        uses: pangaeatech/.github/.github/workflows/add-to-redmine.yml@main
+        uses: pangaeatech/.github/.github/workflows/add-to-redmine.yml@v5
         with:
             pr_num: ${{github.event.pull_request.number}}
             pr_url: ${{github.event.pull_request.html_url}}
@@ -61,6 +61,9 @@ jobs:
             rm_tracker_id: 13
             rm_version_id: 10
             rm_field_id: 11
+            rm_pct_done: 90
+            rm_status_id: 1
+            labels: "redmine-added"
         secrets:
             rm_key: ${{ secrets.REDMINE_API_KEY }}
 ```
@@ -96,13 +99,14 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: pangaeatech/.github/.github/workflows/link-to-redmine.yml@main
+    uses: pangaeatech/.github/.github/workflows/link-to-redmine.yml@v5
     with:
       pr_num: ${{github.event.pull_request.number}}
       pr_url: ${{github.event.pull_request.html_url}}
       rm_url: "https://redmine.mycompany.com/"
       rm_issue: ${{ needs.extractnum.outputs.issue }}
       rm_field_id: 11
+      labels: "redmine-linked"
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 ```
@@ -122,7 +126,7 @@ jobs:
     update-redmine:
         permissions:
             contents: read
-        uses: pangaeatech/.github/.github/workflows/update-redmine.yml@main
+        uses: pangaeatech/.github/.github/workflows/update-redmine.yml@v5
         with:
             pr_num: ${{github.event.pull_request.number}}
             cmt_url: ${{github.event.review.html_url}}
@@ -152,7 +156,7 @@ jobs:
         if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
         permissions:
             contents: read
-        uses: pangaeatech/.github/.github/workflows/edit-redmine.yml@main
+        uses: pangaeatech/.github/.github/workflows/edit-redmine.yml@v5
         with:
             pr_num: ${{github.event.pull_request.number}}
             pr_url: ${{github.event.pull_request.html_url}}
@@ -187,7 +191,7 @@ jobs:
             pull-requests: write
             checks: read
             statuses: read
-        uses: pangaeatech/.github/.github/workflows/create-pull-request.yml@main
+        uses: pangaeatech/.github/.github/workflows/create-pull-request.yml@v5
         with:
             base_branch: main
             draft: false
