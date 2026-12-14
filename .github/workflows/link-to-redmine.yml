@@ -82,8 +82,8 @@ jobs:
         run: |
           rand=$((RANDOM % 10000))
           echo "{\"issue\": { \"id\": $rand }}" > /tmp/body.json
-          npm install -g serve
-          serve -s /tmp -l 8080 &
+          npm install serve
+          npx serve -s /tmp -l 8080 &
           for _ in $(seq 1 30); do
             curl -s -o /dev/null http://localhost:8080/issues.json && break
             sleep 1
