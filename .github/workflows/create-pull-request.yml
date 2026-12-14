@@ -43,6 +43,11 @@ on:
         type: string
         default: ""
         required: false
+      test_mode:
+        description: Shim gh and upload its call log as an artifact (for unit tests only)
+        type: boolean
+        default: false
+        required: false
     outputs:
       pr_url:
         description: The URL of the Pull Request (new or existing)
@@ -63,6 +68,18 @@ jobs:
       pr_created: ${{ steps.open-pr.outputs.pr_created }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Setup gh for testing
+        if: ${{ inputs.test_mode }}
+        run: |
+          mkdir -p /tmp/shim
+          cat > /tmp/shim/gh <<'SHIM'
+          #!/usr/bin/env bash
+          printf '%s\n' "$*" >> /tmp/gh.log
+          SHIM
+          chmod +x /tmp/shim/gh
+          echo /tmp/shim >> "$GITHUB_PATH"
+        shell: bash
 
       - id: open-pr
         run: |
@@ -87,3 +104,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+
+      - name: Upload artifacts for testing
+        if: ${{ inputs.test_mode }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifacts-create-pull-request
+          path: |
+            /tmp/gh.log
