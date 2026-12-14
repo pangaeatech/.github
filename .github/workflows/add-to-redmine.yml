@@ -109,6 +109,12 @@ jobs:
           serve -s /tmp -l 8080 &
         shell: bash
 
+      - name: Setup gh for testing
+        if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
+        run: |
+          echo "gh() { printf '%s\n' "$*" >> /tmp/gh.log; }" >> ~/.bashrc
+        shell: bash
+
       - name: Add task to redmine
         run: |
           SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
@@ -135,12 +141,10 @@ jobs:
             exit 1
           fi
 
-          if [ "$UPDATE_PR" == "true" ]; then
-            gh pr comment "$PR_URL" -b "Added as [Redmine Task $TaskId]($RM_URL/issues/$TaskId)";
+          gh pr comment "$PR_URL" -b "Added as [Redmine Task $TaskId]($RM_URL/issues/$TaskId)";
 
-            if [ -n "${{ inputs.labels }}" ]; then
-              gh pr edit --add-label "${{ inputs.labels }}" || echo "Failed to add labels to the PR"
-            fi
+          if [ -n "${{ inputs.labels }}" ]; then
+            gh pr edit --add-label "${{ inputs.labels }}" || echo "Failed to add labels to the PR"
           fi
 
         shell: bash
@@ -159,10 +163,9 @@ jobs:
           RM_KEY: ${{ secrets.rm_key }}
           PREFIX: "${{ inputs.draft_prefix || 'WIP ' }}"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          UPDATE_PR: ${{ !startsWith(inputs.pr_url, 'http://localhost:8080') }}
 
       - name: Set PR to draft and update subject
-        if: ${{ startsWith(inputs.pr_subject, inputs.draft_prefix || 'WIP ') && !startsWith(inputs.pr_url, 'http://localhost:8080') }}
+        if: startsWith(inputs.pr_subject, inputs.draft_prefix || 'WIP ')
         run: |
           gh pr ready "$PR_URL" --undo
           SUBJ=$(echo "$SUBJECT" | sed -e "s/^$PREFIX//i")
@@ -175,7 +178,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload artifacts for testing
-        if: ${{ inputs.rm_url == 'http://localhost:8080' }}
+        if: ${{ inputs.rm_url == 'http://localhost:8080' || startsWith(inputs.pr_url, 'http://localhost') }}
         uses: actions/upload-artifact@v3
         with:
           name: test-artifacts
@@ -183,3 +186,4 @@ jobs:
             /tmp/issues.json
             /tmp/body.json
             /tmp/issue.txt
+            /tmp/gh.log

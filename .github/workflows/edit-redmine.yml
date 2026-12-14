@@ -73,6 +73,23 @@ jobs:
     container: ghcr.io/pangaeatech/images/rmsync:latest
 
     steps:
+      - name: Setup localhost for testing
+        if: ${{ inputs.rm_url == 'http://localhost:8080' }}
+        run: |
+          rand=$((RANDOM % 10000))
+          rand2=$((RANDOM % 10000))
+          rand3=$((RANDOM % 10000))
+          echo "{\"issues\": [{ \"id\": $rand }, { \"id\": $rand2 }, { \"id\": $rand3 },]}" > /tmp/issues.json
+          npm install -g serve
+          serve -s /tmp -l 8080 &
+        shell: bash
+
+      - name: Setup gh for testing
+        if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
+        run: |
+          echo "gh() { printf '%s\n' "$*" >> /tmp/gh.log; }" >> ~/.bashrc
+        shell: bash
+
       - name: Edit task in Redmine
         run: |
           SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
@@ -96,3 +113,14 @@ jobs:
           RM_KEY: ${{ secrets.rm_key }}
           PREFIX: "${{ inputs.draft_prefix || 'WIP ' }}"
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload artifacts for testing
+        if: ${{ inputs.rm_url == 'http://localhost:8080' || startsWith(inputs.pr_url, 'http://localhost') }}
+        uses: actions/upload-artifact@v3
+        with:
+          name: test-artifacts
+          path: |
+            /tmp/issues.json
+            /tmp/issues.txt
+            /tmp/body.json
+            /tmp/gh.log

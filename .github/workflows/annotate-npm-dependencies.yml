@@ -49,6 +49,12 @@ jobs:
           node-version-file: ".nvmrc"
           cache: "npm"
 
+      - name: Setup gh for testing
+        if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
+        run: |
+          echo "gh() { printf '%s\n' "$*" >> /tmp/gh.log; }" >> ~/.bashrc
+        shell: bash
+
       - name: Generate comment
         if: ${{ steps.metadata.outputs.package-ecosystem == 'npm_and_yarn' }}
         run: |
@@ -63,21 +69,20 @@ jobs:
           fi;
           echo "\`\`\`" >> /tmp/body.txt;
 
-          if [ "$UPDATE_PR" == "true" ]; then
-            gh pr comment "$PR_URL" -F /tmp/body.txt;
-          fi;
+          gh pr comment "$PR_URL" -F /tmp/body.txt;
         shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           PR_DIR: ${{ steps.metadata.outputs.directory }}
           PR_DEPS: ${{ steps.metadata.outputs.dependency-names }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          UPDATE_PR: ${{ !startsWith(inputs.pr_url, 'http://localhost:8080') }}
         working-directory: "./${{ steps.metadata.outputs.directory }}"
 
       - name: Upload artifacts for testing
-        if: ${{ startsWith(inputs.pr_url, 'http://localhost:8080') }}
+        if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
         uses: actions/upload-artifact@v4
         with:
           name: test-artifacts
-          path: /tmp/body.txt
+          path: |
+            /tmp/body.txt
+            /tmp/gh.log

@@ -64,6 +64,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Setup gh for testing
+        if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
+        run: |
+          echo "gh() { printf '%s\n' "$*" >> /tmp/gh.log; }" >> ~/.bashrc
+        shell: bash
+
       - id: open-pr
         run: |
           if ! gh pr view --json state --jq '.state' | grep -qx 'OPEN'; then
@@ -87,3 +93,11 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+
+      - name: Upload artifacts for testing
+        if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-artifacts
+          path: |
+            /tmp/gh.log
