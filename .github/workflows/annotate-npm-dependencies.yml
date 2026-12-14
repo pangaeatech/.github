@@ -36,6 +36,7 @@ jobs:
     steps:
       - name: Retrieve dependabot metadata
         id: metadata
+        if: ${{ !startsWith(inputs.pr_url, 'http://localhost') }}
         uses: dependabot/fetch-metadata@v3.1.0
         with:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
@@ -52,11 +53,17 @@ jobs:
       - name: Setup gh for testing
         if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
         run: |
-          echo "gh() { printf '%s\n' "$*" >> /tmp/gh.log; }" >> ~/.bashrc
+          mkdir -p /tmp/shim
+          cat > /tmp/shim/gh <<'SHIM'
+          #!/usr/bin/env bash
+          printf '%s\n' "$*" >> /tmp/gh.log
+          SHIM
+          chmod +x /tmp/shim/gh
+          echo /tmp/shim >> "$GITHUB_PATH"
         shell: bash
 
       - name: Generate comment
-        if: ${{ steps.metadata.outputs.package-ecosystem == 'npm_and_yarn' }}
+        if: ${{ startsWith(inputs.pr_url, 'http://localhost') || steps.metadata.outputs.package-ecosystem == 'npm_and_yarn' }}
         run: |
           if [ -e "package-lock.json" ]; 
           then npm ci;
@@ -74,7 +81,7 @@ jobs:
         env:
           PR_URL: ${{ inputs.pr_url }}
           PR_DIR: ${{ steps.metadata.outputs.directory }}
-          PR_DEPS: ${{ steps.metadata.outputs.dependency-names }}
+          PR_DEPS: ${{ steps.metadata.outputs.dependency-names || 'prettier' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         working-directory: "./${{ steps.metadata.outputs.directory }}"
 
@@ -82,7 +89,7 @@ jobs:
         if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
         uses: actions/upload-artifact@v4
         with:
-          name: test-artifacts
+          name: test-artifacts-annotate-npm-dependencies
           path: |
             /tmp/body.txt
             /tmp/gh.log

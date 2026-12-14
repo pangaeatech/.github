@@ -107,12 +107,22 @@ jobs:
           echo "{\"issue\": { \"id\": $rand }}" > /tmp/issues.json
           npm install -g serve
           serve -s /tmp -l 8080 &
+          for _ in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8080/issues.json && break
+            sleep 1
+          done
         shell: bash
 
       - name: Setup gh for testing
         if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
         run: |
-          echo "gh() { printf '%s\n' "$*" >> /tmp/gh.log; }" >> ~/.bashrc
+          mkdir -p /tmp/shim
+          cat > /tmp/shim/gh <<'SHIM'
+          #!/usr/bin/env bash
+          printf '%s\n' "$*" >> /tmp/gh.log
+          SHIM
+          chmod +x /tmp/shim/gh
+          echo /tmp/shim >> "$GITHUB_PATH"
         shell: bash
 
       - name: Add task to redmine
@@ -179,9 +189,9 @@ jobs:
 
       - name: Upload artifacts for testing
         if: ${{ inputs.rm_url == 'http://localhost:8080' || startsWith(inputs.pr_url, 'http://localhost') }}
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
-          name: test-artifacts
+          name: test-artifacts-add-to-redmine
           path: |
             /tmp/issues.json
             /tmp/body.json
