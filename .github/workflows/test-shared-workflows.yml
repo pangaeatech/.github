@@ -37,7 +37,7 @@ jobs:
     needs: add-to-redmine
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: test-artifacts-add-to-redmine
           path: artifacts
@@ -88,7 +88,7 @@ jobs:
     needs: edit-redmine
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: test-artifacts-edit-redmine
           path: artifacts
@@ -128,7 +128,7 @@ jobs:
     needs: link-to-redmine
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: test-artifacts-link-to-redmine
           path: artifacts
@@ -166,7 +166,7 @@ jobs:
     needs: update-redmine
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: test-artifacts-update-redmine
           path: artifacts
@@ -196,7 +196,7 @@ jobs:
     needs: create-pull-request
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: test-artifacts-create-pull-request
           path: artifacts
@@ -226,7 +226,7 @@ jobs:
     needs: annotate-npm-dependencies
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: test-artifacts-annotate-npm-dependencies
           path: artifacts
