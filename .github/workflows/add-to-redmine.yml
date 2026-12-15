@@ -146,9 +146,10 @@ jobs:
             BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL"
           else
             BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL
-               {{collapse(Additional Details...)
-               $CONTENT
-               }}"
+
+          {{collapse(Additional Details...)
+          $CONTENT
+          }}"
           fi;
           jq --null-input \
              --arg key "$RM_KEY" \
@@ -162,7 +163,11 @@ jobs:
              --arg pct "$RM_PCT_DONE" \
              --arg stat "$RM_STATUS_ID" \
              --arg pri "$RM_PRIORITY_ID" \
-             '{key:$key,issue:{project_id:$proj,tracker_id:$trac,subject:$subj,description:$desc,fixed_version_id:$vers,done_ratio:$pct,status_id:$stat,priority_id:$pri,custom_fields:[{value:$prnum,id:$fld}]}}' > /tmp/body.json
+             '{key:$key,issue:{project_id:$proj,tracker_id:$trac,subject:$subj,description:$desc,fixed_version_id:$vers,done_ratio:$pct,status_id:$stat,priority_id:$pri,custom_fields:[{value:$prnum,id:$fld}]}}
+             | if $pri == "0" then del(.issue.priority_id) else . end
+             | if $trac == "0" then del(.issue.tracker_id) else . end
+             | if $stat == "0" then del(.issue.status_id) else . end
+             | if $vers == "0" then del(.issue.fixed_version_id) else . end' > /tmp/body.json
           curl -s -X POST -H "Content-Type: application/json" -d "@/tmp/body.json" "$RM_URL/issues.json" > /tmp/issue.txt
           TaskId=$(cat /tmp/issue.txt | jq '.issue.id')
 
@@ -216,6 +221,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-artifacts-add-to-redmine
+          overwrite: true
           path: |
             /tmp/issues.json
             /tmp/body.json
