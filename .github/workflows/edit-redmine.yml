@@ -152,6 +152,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: test-artifacts-edit-redmine
+          overwrite: true
           path: |
             /tmp/issues.json
             /tmp/issues.txt
