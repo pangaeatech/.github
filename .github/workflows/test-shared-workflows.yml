@@ -66,7 +66,7 @@ jobs:
           jq -e '.issue.priority_id == "3"' "$A/body.json"
           jq -e '.issue.custom_fields == [{"value":"42","id":"11"}]' "$A/body.json"
           # A non-empty body is wrapped in a collapsible section after the link
-          jq -e '.issue.description | test("^Linked to \"Pull Request 42\":http://localhost/pr/42\\n\\{\\{collapse\\(Additional Details\\.\\.\\.\\)\\n\\s*Body \\*text\\*\\s*\\}\\}$")' "$A/body.json"
+          jq -e '.issue.description | test("^Linked to \"Pull Request 42\":http://localhost/pr/42\\n\\n\\{\\{collapse\\(Additional Details\\.\\.\\.\\)\\n\\s*Body \\*text\\*\\s*\\}\\}$")' "$A/body.json"
 
           # Response from Redmine was captured
           jq -e --argjson id "$ID" '.issue.id == $id' "$A/issue.txt"
@@ -261,7 +261,7 @@ jobs:
           jq -e '.key == "testkey"' "$A/body.json"
           jq -e '.issue.subject == "New title"' "$A/body.json"
           jq -e '.issue | keys == ["description","subject"]' "$A/body.json"
-          jq -e '.issue.description | test("^Linked to \"Pull Request 42\":http://localhost/pr/42\\n\\{\\{collapse\\(Additional Details\\.\\.\\.\\)\\n\\s*New body\\s*\\}\\}$")' "$A/body.json"
+          jq -e '.issue.description | test("^Linked to \"Pull Request 42\":http://localhost/pr/42\\n\\n\\{\\{collapse\\(Additional Details\\.\\.\\.\\)\\n\\s*New body\\s*\\}\\}$")' "$A/body.json"
 
           # Editing Redmine must not touch the PR
           [ ! -s "$A/gh.log" ] || { echo "unexpected gh calls:"; cat "$A/gh.log"; exit 1; }
