@@ -29,6 +29,7 @@ jobs:
       rm_field_id: 11
       rm_pct_done: 90
       rm_status_id: 1
+      rm_priority_id: 3
       labels: test-label
     secrets:
       rm_key: testkey
@@ -57,6 +58,7 @@ jobs:
           jq -e '.issue.fixed_version_id == "10"' "$A/body.json"
           jq -e '.issue.done_ratio == "90"' "$A/body.json"
           jq -e '.issue.status_id == "1"' "$A/body.json"
+          jq -e '.issue.priority_id == "3"' "$A/body.json"
           jq -e '.issue.custom_fields == [{"value":"42","id":"11"}]' "$A/body.json"
           jq -e '.issue.description | contains("Pull Request 42") and contains("http://localhost/pr/42") and contains("Body")' "$A/body.json"
 

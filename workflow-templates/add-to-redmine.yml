@@ -56,6 +56,7 @@ jobs:
       rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
       rm_pct_done: ${{ fromJSON(vars.REDMINE_BOT_DONE) }}
       rm_status_id: ${{ fromJSON(vars.REDMINE_BOT_STATUS_ID) }}
+      rm_priority_id: ${{ fromJSON(vars.REDMINE_PRIORITY_ID) }}
       draft_prefix: ${{ needs.determine-vars.outputs.draft_prefix }}
       labels: redmine
     secrets:
