@@ -38,7 +38,7 @@ jobs:
             echo "prefix=\"WIP \"" >> $GITHUB_OUTPUT
           fi
         env:
-          DRAFT_PRS: ${{ vars.CREATE_DRAFT_PRS }}
+          DRAFT_PRS: ${{ vars.AUTO_DRAFT_PRS }}
 
   add-to-redmine:
     if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.login != 'github-actions[bot]' }}

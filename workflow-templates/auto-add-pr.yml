@@ -23,5 +23,5 @@ jobs:
     uses: pangaeatech/.github/.github/workflows/create-pull-request.yml@main
     with:
       base_branch: $default-branch
-      draft: ${{ vars.CREATE_DRAFT_PRS == 'true' }}
+      draft: ${{ vars.AUTO_DRAFT_PRS == 'true' }}
       labels: "auto-pr"

@@ -104,7 +104,7 @@ jobs:
             echo "prefix=\"WIP \"" >> $GITHUB_OUTPUT
           fi
         env:
-          DRAFT_PRS: ${{ vars.CREATE_DRAFT_PRS }}
+          DRAFT_PRS: ${{ vars.AUTO_DRAFT_PRS }}
 
   update-issue:
     if: ${{ github.event_name == 'pull_request' && github.event.action == 'edited' && endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.login != 'github-actions[bot]' }}
