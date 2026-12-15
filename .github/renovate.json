@@ -3,7 +3,7 @@
   "extends": ["github>pangaeatech/.github"],
   "baseBranchPatterns": ["main"],
   "branchPrefix": "renovate/",
-  "enabledManagers": ["npm", "nvm"],
+  "enabledManagers": ["npm", "nvm", "github-actions"],
   "packageRules": [
     {
       "groupName": "action-validator",
