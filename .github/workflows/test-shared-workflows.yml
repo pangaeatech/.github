@@ -78,7 +78,7 @@ jobs:
     with:
       pr_num: "42"
       pr_url: http://localhost/pr/42
-      pr_subject: "WIP New title"
+      pr_subject: "New title"
       pr_body: "New body"
       rm_url: http://localhost:8080
       rm_project_id: testproject
