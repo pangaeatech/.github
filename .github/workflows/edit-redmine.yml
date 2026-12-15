@@ -109,10 +109,7 @@ jobs:
           if [[ -z "$CONTENT" ]]; then
             BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL"
           else
-            BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL
-               {{collapse(Additional Details...)
-               $CONTENT
-               }}"
+            BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL\n\n{{collapse(Additional Details...)\n$CONTENT\n}}"
           fi;
           jq --null-input --arg key "$RM_KEY" --arg subj "$SUBJ" --arg desc "$BODY" '{key:$key,issue:{subject:$subj,description:$desc}}' > /tmp/body.json
           curl -s -X GET -H "X-Redmine-API-Key: ${RM_KEY}" "$RM_URL/issues.json?project_id=${RM_PROJ}&cf_${RM_FIELD_ID}=${PR_NUM}&status_id=*" > /tmp/issues.txt
