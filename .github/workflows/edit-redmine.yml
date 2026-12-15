@@ -107,9 +107,9 @@ jobs:
           SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
           CONTENT=$(echo "$PR_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' | jq -Rsj 'explode | map(if . > 65535 then 65533 else . end) | implode' | head -c 100000)
           if [[ -z "$CONTENT" ]]; then
-            BODY=$(echo "Linked to \"Pull Request $PR_NUM\":$PR_URL"
+            BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL"
           else
-            BODY=$(echo "Linked to \"Pull Request $PR_NUM\":$PR_URL
+            BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL
                {{collapse(Additional Details...)
                $CONTENT
                }}"
