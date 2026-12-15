@@ -86,7 +86,7 @@ on:
         required: false
         type: number
       draft_prefix:
-        # If the Pull Request has this prefix (case insensitive), then it will be set to Draft upon being added successfully to Redmine (optional - defaults to "WIP " if not specified).
+        # If the Pull Request has this prefix (case insensitive), then it will be set to Draft upon being added successfully to Redmine (optional - defaults to "WIP " if not specified).  Setting to "" will force ALL PRs to be draft.
         default: "WIP "
         required: false
         type: string
@@ -185,11 +185,13 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set PR to draft and update subject
-        if: startsWith(inputs.pr_subject, inputs.draft_prefix)
+        if: ${{ startsWith(inputs.pr_subject, inputs.draft_prefix) }}
         run: |
           gh pr ready "$PR_URL" --undo
-          SUBJ=$(echo "$SUBJECT" | sed -e "s/^$PREFIX//i")
-          gh pr edit "$PR_URL" --title "$SUBJ"
+          if [[ -n "$PREFIX" ]]; then
+            SUBJ=$(echo "$SUBJECT" | sed -e "s/^$PREFIX//i")
+            gh pr edit "$PR_URL" --title "$SUBJ"
+          fi
         shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
