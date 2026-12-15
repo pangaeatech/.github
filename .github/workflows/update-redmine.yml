@@ -54,11 +54,13 @@ on:
         type: string
       cmt_body:
         # The Comment's Body
+        default: ""
         required: false
         type: string
       cmt_action:
         # The Comment's action ("approved", "commented", "merged", etc - supports markdown)
         # Defaults to "commented" if not specified
+        default: commented
         required: false
         type: string
     secrets:
@@ -104,7 +106,7 @@ jobs:
           CMT_URL: ${{ inputs.cmt_url }}
           CMT_USER: ${{ inputs.cmt_user }}
           CMT_BODY: ${{ inputs.cmt_body }}
-          CMT_ACT: ${{ inputs.cmt_action || 'commented' }}
+          CMT_ACT: ${{ inputs.cmt_action }}
           RM_PROJ: ${{ inputs.rm_project_id }}
           RM_FIELD_ID: ${{ inputs.rm_field_id }}
           RM_URL: ${{ inputs.rm_url }}

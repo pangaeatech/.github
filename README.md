@@ -63,6 +63,7 @@ jobs:
             rm_field_id: 11
             rm_pct_done: 90
             rm_status_id: 1
+            rm_priority_id: 3
             labels: "redmine-added"
         secrets:
             rm_key: ${{ secrets.REDMINE_API_KEY }}

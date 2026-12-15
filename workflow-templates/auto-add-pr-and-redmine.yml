@@ -65,11 +65,13 @@ jobs:
       pr_num: ${{ needs.pull-request.outputs.pr_num }}
       pr_url: ${{ needs.pull-request.outputs.pr_url }}
       pr_subject: ${{ github.ref_name }}
+      pr_body: ${{ github.event.head_commit.message }}
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
       rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
       rm_pct_done: ${{ fromJSON(vars.REDMINE_DONE) }}
       rm_status_id: ${{ fromJSON(vars.REDMINE_STATUS_ID) }}
+      rm_priority_id: ${{ fromJSON(vars.REDMINE_PRIORITY_ID) }}
       labels: redmine
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}

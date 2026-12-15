@@ -10,7 +10,7 @@ on:
     types: [closed, reopened, converted_to_draft, ready_for_review, review_requested, edited]
 
 concurrency:
-  group: add-to-redmine-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: update-redmine-${{ github.event.pull_request.number || github.event.issue.number }}
   cancel-in-progress: false
 
 permissions:
@@ -90,8 +90,25 @@ jobs:
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
+  determine-vars:
+    if: ${{ github.event_name == 'pull_request' && github.event.action == 'edited' && endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.login != 'github-actions[bot]' }}
+    runs-on: ubuntu-latest
+    outputs:
+      draft_prefix: ${{ steps.get-prefix.outputs.prefix }}
+    steps:
+      - id: get-prefix
+        run: |
+          if [[ "$DRAFT_PRS" == "true" ]]; then
+            echo "prefix=\"\"" >> $GITHUB_OUTPUT
+          else
+            echo "prefix=\"WIP \"" >> $GITHUB_OUTPUT
+          fi
+        env:
+          DRAFT_PRS: ${{ vars.AUTO_DRAFT_PRS }}
+
   update-issue:
     if: ${{ github.event_name == 'pull_request' && github.event.action == 'edited' && endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.login != 'github-actions[bot]' }}
+    needs: determine-vars
     uses: pangaeatech/.github/.github/workflows/edit-redmine.yml@main
     with:
       pr_num: ${{github.event.pull_request.number}}
@@ -101,5 +118,6 @@ jobs:
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
       rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
+      draft_prefix: ${{ needs.determine-vars.outputs.draft_prefix }}
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}

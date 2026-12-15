@@ -42,6 +42,7 @@ on:
         type: string
       pr_body:
         # The Pull Request Description (optional)
+        default: ""
         required: false
         type: string
       rm_url:
@@ -58,7 +59,8 @@ on:
         required: true
         type: number
       draft_prefix:
-        # If the Pull Request has this prefix (case insensitive), then it will be set to Draft upon being added successfully to Redmine (optional - defaults to "WIP " if not specified).
+        # If the Pull Request has this prefix (case insensitive), then it will be set to Draft upon being added successfully to Redmine (optional - defaults to "WIP " if not specified).  Setting to "" will force ALL PRs to be draft.
+        default: "WIP "
         required: false
         type: string
     secrets:
@@ -103,9 +105,15 @@ jobs:
       - name: Edit task in Redmine
         run: |
           SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
-          BODY=$(echo "Linked to [Pull Request $PR_NUM]($PR_URL)
-
-             $PR_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' | jq -Rsj 'explode | map(if . > 65535 then 65533 else . end) | implode')
+          CONTENT=$(echo "$PR_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' | jq -Rsj 'explode | map(if . > 65535 then 65533 else . end) | implode' | head -c 100000)
+          if [[ -z "$CONTENT" ]]; then
+            BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL"
+          else
+            BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL
+               {{collapse(Additional Details...)
+               $CONTENT
+               }}"
+          fi;
           jq --null-input --arg key "$RM_KEY" --arg subj "$SUBJ" --arg desc "$BODY" '{key:$key,issue:{subject:$subj,description:$desc}}' > /tmp/body.json
           curl -s -X GET -H "X-Redmine-API-Key: ${RM_KEY}" "$RM_URL/issues.json?project_id=${RM_PROJ}&cf_${RM_FIELD_ID}=${PR_NUM}&status_id=*" > /tmp/issues.txt
           for RM_ISSUE in $(cat /tmp/issues.txt | jq '.issues[]?.id'); do
@@ -121,7 +129,22 @@ jobs:
           RM_FIELD_ID: ${{ inputs.rm_field_id }}
           RM_URL: ${{ inputs.rm_url }}
           RM_KEY: ${{ secrets.rm_key }}
-          PREFIX: "${{ inputs.draft_prefix || 'WIP ' }}"
+          PREFIX: ${{ inputs.draft_prefix }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set PR to draft and update subject
+        if: ${{ startsWith(inputs.pr_subject, inputs.draft_prefix) }}
+        run: |
+          gh pr ready "$PR_URL" --undo
+          if [[ -n "$PREFIX" ]]; then
+            SUBJ=$(echo "$SUBJECT" | sed -e "s/^$PREFIX//i")
+            gh pr edit "$PR_URL" --title "$SUBJ"
+          fi
+        shell: bash
+        env:
+          PR_URL: ${{ inputs.pr_url }}
+          SUBJECT: ${{ inputs.pr_subject }}
+          PREFIX: ${{ inputs.draft_prefix }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload artifacts for testing

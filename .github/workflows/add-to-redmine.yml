@@ -26,6 +26,7 @@
 #       rm_field_id: 11
 #       rm_pct_done: 90
 #       rm_status_id: 1
+#       rm_priority_id: 3
 #       draft_prefix: "DRAFT: "
 #       labels: "redmine-added"
 #     secrets:
@@ -49,6 +50,7 @@ on:
         type: string
       pr_body:
         # The Pull Request Description (optional)
+        default: ""
         required: false
         type: string
       rm_url:
@@ -61,26 +63,37 @@ on:
         type: string
       rm_tracker_id:
         # The redmine tracker ID to create the issue in (optional)
+        default: 0
         required: false
         type: number
       rm_version_id:
         # The redmine milestone ID to create the issue in (optional)
+        default: 0
         required: false
         type: number
       rm_field_id:
         # The redmine custom field ID to store the PR number in (optional)
+        default: 0
         required: false
         type: number
       rm_pct_done:
         # The redmine percentage done to set the issue to (optional)
+        default: 0
         required: false
         type: number
       rm_status_id:
         # The redmine status ID to set the issue to (optional)
+        default: 0
+        required: false
+        type: number
+      rm_priority_id:
+        # The redmine priority ID to set the issue to (optional)
+        default: 0
         required: false
         type: number
       draft_prefix:
-        # If the Pull Request has this prefix (case insensitive), then it will be set to Draft upon being added successfully to Redmine (optional - defaults to "WIP " if not specified).
+        # If the Pull Request has this prefix (case insensitive), then it will be set to Draft upon being added successfully to Redmine (optional - defaults to "WIP " if not specified).  Setting to "" will force ALL PRs to be draft.
+        default: "WIP "
         required: false
         type: string
       labels:
@@ -128,9 +141,15 @@ jobs:
       - name: Add task to redmine
         run: |
           SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
-          BODY=$(echo "Linked to [Pull Request $PR_NUM]($PR_URL)
-
-             $PR_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' | jq -Rsj 'explode | map(if . > 65535 then 65533 else . end) | implode')
+          CONTENT=$(echo "$PR_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' | jq -Rsj 'explode | map(if . > 65535 then 65533 else . end) | implode' | head -c 100000)
+          if [[ -z "$CONTENT" ]]; then
+            BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL"
+          else
+            BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL
+               {{collapse(Additional Details...)
+               $CONTENT
+               }}"
+          fi;
           jq --null-input \
              --arg key "$RM_KEY" \
              --arg subj "$SUBJ" \
@@ -142,7 +161,8 @@ jobs:
              --arg fld "$RM_FIELD_ID" \
              --arg pct "$RM_PCT_DONE" \
              --arg stat "$RM_STATUS_ID" \
-             '{key:$key,issue:{project_id:$proj,tracker_id:$trac,subject:$subj,description:$desc,fixed_version_id:$vers,done_ratio:$pct,status_id:$stat,custom_fields:[{value:$prnum,id:$fld}]}}' > /tmp/body.json
+             --arg pri "$RM_PRIORITY_ID" \
+             '{key:$key,issue:{project_id:$proj,tracker_id:$trac,subject:$subj,description:$desc,fixed_version_id:$vers,done_ratio:$pct,status_id:$stat,priority_id:$pri,custom_fields:[{value:$prnum,id:$fld}]}}' > /tmp/body.json
           curl -s -X POST -H "Content-Type: application/json" -d "@/tmp/body.json" "$RM_URL/issues.json" > /tmp/issue.txt
           TaskId=$(cat /tmp/issue.txt | jq '.issue.id')
 
@@ -153,8 +173,8 @@ jobs:
 
           gh pr comment "$PR_URL" -b "Added as [Redmine Task $TaskId]($RM_URL/issues/$TaskId)";
 
-          if [ -n "${{ inputs.labels }}" ]; then
-            gh pr edit --add-label "${{ inputs.labels }}" || echo "Failed to add labels to the PR"
+          if [ -n "$LABELS" ]; then
+            gh pr edit --add-label "$LABELS" || echo "Failed to add labels to the PR"
           fi
 
         shell: bash
@@ -169,22 +189,26 @@ jobs:
           RM_FIELD_ID: ${{ inputs.rm_field_id }}
           RM_PCT_DONE: ${{ inputs.rm_pct_done }}
           RM_STATUS_ID: ${{ inputs.rm_status_id }}
+          RM_PRIORITY_ID: ${{ inputs.rm_priority_id }}
           RM_URL: ${{ inputs.rm_url }}
           RM_KEY: ${{ secrets.rm_key }}
-          PREFIX: "${{ inputs.draft_prefix || 'WIP ' }}"
+          PREFIX: ${{ inputs.draft_prefix }}
+          LABELS: ${{ inputs.labels }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set PR to draft and update subject
-        if: startsWith(inputs.pr_subject, inputs.draft_prefix || 'WIP ')
+        if: ${{ startsWith(inputs.pr_subject, inputs.draft_prefix) }}
         run: |
           gh pr ready "$PR_URL" --undo
-          SUBJ=$(echo "$SUBJECT" | sed -e "s/^$PREFIX//i")
-          gh pr edit "$PR_URL" --title "$SUBJ"
+          if [[ -n "$PREFIX" ]]; then
+            SUBJ=$(echo "$SUBJECT" | sed -e "s/^$PREFIX//i")
+            gh pr edit "$PR_URL" --title "$SUBJ"
+          fi
         shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
-          SUBJECT: "${{ inputs.pr_subject }}"
-          PREFIX: "${{ inputs.draft_prefix || 'WIP ' }}"
+          SUBJECT: ${{ inputs.pr_subject }}
+          PREFIX: ${{ inputs.draft_prefix }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload artifacts for testing

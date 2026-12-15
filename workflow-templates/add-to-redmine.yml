@@ -9,25 +9,40 @@ permissions:
   repository-projects: read
 
 jobs:
-  determine-tracker-id:
+  determine-vars:
     if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.login != 'github-actions[bot]' }}
     runs-on: ubuntu-latest
     outputs:
       tracker_id: ${{ steps.set-tracker-id.outputs.tracker_id }}
+      draft_prefix: ${{ steps.get-prefix.outputs.prefix }}
     steps:
       - id: set-tracker-id
         run: |
-          if [[ "${{ github.event.pull_request.user.login }}" == "dependabot[bot]" ]]; then
-            echo "tracker_id=${{ vars.REDMINE_SECURITY_ID }}" >> $GITHUB_OUTPUT
-          elif [[ "${{ github.event.pull_request.title }}" == *"[SECURITY]"* ]]; then
-            echo "tracker_id=${{ vars.REDMINE_SECURITY_ID }}" >> $GITHUB_OUTPUT
+          if [[ "$USER_LOGIN" == "dependabot[bot]" ]]; then
+            echo "tracker_id=$REDMINE_SECURITY_ID" >> $GITHUB_OUTPUT
+          elif [[ "$PR_TITLE" == *"[SECURITY]"* ]]; then
+            echo "tracker_id=$REDMINE_SECURITY_ID" >> $GITHUB_OUTPUT
           else
-            echo "tracker_id=${{ vars.REDMINE_TRACKER_ID }}" >> $GITHUB_OUTPUT
+            echo "tracker_id=$REDMINE_TRACKER_ID" >> $GITHUB_OUTPUT
           fi
+        env:
+          REDMINE_SECURITY_ID: ${{ vars.REDMINE_SECURITY_ID }}
+          REDMINE_TRACKER_ID: ${{ vars.REDMINE_TRACKER_ID }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          USER_LOGIN: ${{ github.event.pull_request.user.login }}
+      - id: get-prefix
+        run: |
+          if [[ "$DRAFT_PRS" == "true" ]]; then
+            echo "prefix=\"\"" >> $GITHUB_OUTPUT
+          else
+            echo "prefix=\"WIP \"" >> $GITHUB_OUTPUT
+          fi
+        env:
+          DRAFT_PRS: ${{ vars.AUTO_DRAFT_PRS }}
 
   add-to-redmine:
     if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.login != 'github-actions[bot]' }}
-    needs: determine-tracker-id
+    needs: determine-vars
     uses: pangaeatech/.github/.github/workflows/add-to-redmine.yml@main
     with:
       pr_num: ${{ github.event.pull_request.number }}
@@ -36,11 +51,13 @@ jobs:
       pr_body: ${{ github.event.pull_request.body }}
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
-      rm_tracker_id: ${{ fromJSON(needs.determine-tracker-id.outputs.tracker_id) }}
+      rm_tracker_id: ${{ fromJSON(needs.determine-vars.outputs.tracker_id) }}
       rm_version_id: ${{ fromJSON(vars.REDMINE_VERSION_ID) }}
       rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
       rm_pct_done: ${{ fromJSON(vars.REDMINE_BOT_DONE) }}
       rm_status_id: ${{ fromJSON(vars.REDMINE_BOT_STATUS_ID) }}
+      rm_priority_id: ${{ fromJSON(vars.REDMINE_PRIORITY_ID) }}
+      draft_prefix: ${{ needs.determine-vars.outputs.draft_prefix }}
       labels: redmine
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
