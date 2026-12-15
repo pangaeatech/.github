@@ -162,6 +162,7 @@ jobs:
              '{key:$key,issue:{project_id:$proj,tracker_id:$trac,subject:$subj,description:$desc,fixed_version_id:$vers,done_ratio:$pct,status_id:$stat,priority_id:$pri,custom_fields:[{value:$prnum,id:$fld}]}}
              | if $pri == "0" then del(.issue.priority_id) else . end
              | if $trac == "0" then del(.issue.tracker_id) else . end
+             | if $stat == "0" then del(.issue.status_id) else . end
              | if $vers == "0" then del(.issue.fixed_version_id) else . end' > /tmp/body.json
           curl -s -X POST -H "Content-Type: application/json" -d "@/tmp/body.json" "$RM_URL/issues.json" > /tmp/issue.txt
           TaskId=$(cat /tmp/issue.txt | jq '.issue.id')

@@ -115,9 +115,10 @@ jobs:
           jq -e '.issue.custom_fields == [{"value":"43","id":"11"}]' "$A/body.json"
           # priority_id must be omitted entirely when 0
           jq -e '.issue | has("priority_id") | not' "$A/body.json"
-          # tracker_id and fixed_version_id are likewise omitted when 0
+          # tracker_id, fixed_version_id, and status_id are likewise omitted when 0
           jq -e '.issue | has("tracker_id") | not' "$A/body.json"
           jq -e '.issue | has("fixed_version_id") | not' "$A/body.json"
+          jq -e '.issue | has("status_id") | not' "$A/body.json"
           # Empty body: just the link, no collapsible section
           jq -e '.issue.description == "Linked to \"Pull Request 43\":http://localhost/pr/43"' "$A/body.json"
 
@@ -163,6 +164,7 @@ jobs:
           jq -e '.issue.priority_id == "2"' "$A/body.json"
           jq -e '.issue | has("tracker_id") | not' "$A/body.json"
           jq -e '.issue | has("fixed_version_id") | not' "$A/body.json"
+          jq -e '.issue | has("status_id") | not' "$A/body.json"
 
           grep -Fxq "pr comment http://localhost/pr/44 -b Added as [Redmine Task $ID]($RM_URL/issues/$ID)" "$A/gh.log"
           grep -Fxq "pr edit --add-label label-a,label-b" "$A/gh.log"
