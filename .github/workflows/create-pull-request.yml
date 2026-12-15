@@ -84,14 +84,14 @@ jobs:
       - id: open-pr
         run: |
           if ! gh pr view --json state --jq '.state' | grep -qx 'OPEN'; then
-            if [ "${{ inputs.draft }}" = "true" ]; then
-              gh pr create -d -B "${{ inputs.base_branch }}" -t "${{ github.ref_name }}" -b ""
+            if [ "$DRAFT" = "true" ]; then
+              gh pr create -d -B "$BASE_BRANCH" -t "$REF_NAME" -b ""
             else
-              gh pr create -B "${{ inputs.base_branch}}" -t "${{ github.ref_name }}" -b ""
+              gh pr create -B "$BASE_BRANCH" -t "$REF_NAME" -b ""
             fi
 
-            if [ -n "${{ inputs.labels }}" ]; then
-              gh pr edit --add-label "${{ inputs.labels }}" || echo "Failed to add labels to the PR"
+            if [ -n "$LABELS" ]; then
+              gh pr edit --add-label "$LABELS" || echo "Failed to add labels to the PR"
             fi
 
             echo "pr_created=true" >> $GITHUB_OUTPUT
@@ -103,6 +103,10 @@ jobs:
           echo "pr_url=$(gh pr view --json url -q .url || echo "")" >> $GITHUB_OUTPUT
         shell: bash
         env:
+          DRAFT: ${{ inputs.draft }}
+          BASE_BRANCH: ${{ inputs.base_branch }}
+          REF_NAME: ${{ github.ref_name }}
+          LABELS: ${{ inputs.labels }}
           GH_TOKEN: ${{ github.token }}
 
       - name: Upload artifacts for testing

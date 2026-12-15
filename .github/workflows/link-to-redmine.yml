@@ -115,8 +115,8 @@ jobs:
 
           gh pr comment "$PR_URL" -b "Linked to [Redmine Task ${RM_ISSUE}]($RM_URL/issues/${RM_ISSUE})";
 
-          if [ -n "${{ inputs.labels }}" ]; then
-            gh pr edit --add-label "${{ inputs.labels }}" || echo "Failed to add labels to the PR"
+          if [ -n "$LABELS" ]; then
+            gh pr edit --add-label "$LABELS" || echo "Failed to add labels to the PR"
           fi
         shell: bash
         env:
@@ -126,6 +126,7 @@ jobs:
           RM_FIELD_ID: ${{ inputs.rm_field_id }}
           RM_URL: ${{ inputs.rm_url }}
           RM_KEY: ${{ secrets.rm_key }}
+          LABELS: ${{ inputs.labels }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload artifacts for testing

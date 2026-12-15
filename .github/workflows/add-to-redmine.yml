@@ -127,8 +127,8 @@ jobs:
 
       - name: Add task to redmine
         run: |
-          SUBJ=$(echo "$SUBJECT" | sed -e "s/^$PREFIX//i")
-          CONTENT=$(echo "${{ inputs.pr_body }}" | pandoc -f gfm -t html | pandoc -f html -t textile | sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' | jq -Rsj 'explode | map(if . > 65535 then 65533 else . end) | implode' | head -c 100000)
+          SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
+          CONTENT=$(echo "$PR_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' | jq -Rsj 'explode | map(if . > 65535 then 65533 else . end) | implode' | head -c 100000)
           BODY=$(echo "Linked to \"Pull Request $PR_NUM\":$PR_URL
              {{collapse(Additional Details...)
              $CONTENT
@@ -155,15 +155,16 @@ jobs:
 
           gh pr comment "$PR_URL" -b "Added as [Redmine Task $TaskId]($RM_URL/issues/$TaskId)";
 
-          if [ -n "${{ inputs.labels }}" ]; then
-            gh pr edit --add-label "${{ inputs.labels }}" || echo "Failed to add labels to the PR"
+          if [ -n "$LABELS" ]; then
+            gh pr edit --add-label "$LABELS" || echo "Failed to add labels to the PR"
           fi
 
         shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           PR_NUM: ${{ inputs.pr_num }}
-          SUBJECT: ${{ inputs.pr_subject }}
+          PR_SUBJECT: ${{ inputs.pr_subject }}
+          PR_BODY: ${{ inputs.pr_body }}
           RM_PROJECT_ID: ${{ inputs.rm_project_id }}
           RM_TRACKER_ID: ${{ inputs.rm_tracker_id }}
           RM_VERSION_ID: ${{ inputs.rm_version_id }}
@@ -173,6 +174,7 @@ jobs:
           RM_URL: ${{ inputs.rm_url }}
           RM_KEY: ${{ secrets.rm_key }}
           PREFIX: "${{ inputs.draft_prefix || 'WIP ' }}"
+          LABELS: ${{ inputs.labels }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set PR to draft and update subject
