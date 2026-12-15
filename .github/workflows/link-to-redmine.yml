@@ -65,6 +65,7 @@ on:
         description: Labels to add to the Pull Request (comma-separated, optional)
         type: string
         default: ""
+        required: false
     secrets:
       rm_key:
         # The REST API Key of the redmine user to post as

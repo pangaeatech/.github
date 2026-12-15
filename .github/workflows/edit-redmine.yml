@@ -42,6 +42,7 @@ on:
         type: string
       pr_body:
         # The Pull Request Description (optional)
+        default: ""
         required: false
         type: string
       rm_url:
@@ -59,6 +60,7 @@ on:
         type: number
       draft_prefix:
         # If the Pull Request has this prefix (case insensitive), then it will be set to Draft upon being added successfully to Redmine (optional - defaults to "WIP " if not specified).
+        default: "WIP "
         required: false
         type: string
     secrets:
@@ -123,7 +125,7 @@ jobs:
           RM_FIELD_ID: ${{ inputs.rm_field_id }}
           RM_URL: ${{ inputs.rm_url }}
           RM_KEY: ${{ secrets.rm_key }}
-          PREFIX: "${{ inputs.draft_prefix || 'WIP ' }}"
+          PREFIX: ${{ inputs.draft_prefix }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload artifacts for testing

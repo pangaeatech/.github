@@ -49,6 +49,7 @@ on:
         type: string
       pr_body:
         # The Pull Request Description (optional)
+        default: ""
         required: false
         type: string
       rm_url:
@@ -61,26 +62,32 @@ on:
         type: string
       rm_tracker_id:
         # The redmine tracker ID to create the issue in (optional)
+        default: 0
         required: false
         type: number
       rm_version_id:
         # The redmine milestone ID to create the issue in (optional)
+        default: 0
         required: false
         type: number
       rm_field_id:
         # The redmine custom field ID to store the PR number in (optional)
+        default: 0
         required: false
         type: number
       rm_pct_done:
         # The redmine percentage done to set the issue to (optional)
+        default: 0
         required: false
         type: number
       rm_status_id:
         # The redmine status ID to set the issue to (optional)
+        default: 0
         required: false
         type: number
       draft_prefix:
         # If the Pull Request has this prefix (case insensitive), then it will be set to Draft upon being added successfully to Redmine (optional - defaults to "WIP " if not specified).
+        default: "WIP "
         required: false
         type: string
       labels:
@@ -173,12 +180,12 @@ jobs:
           RM_STATUS_ID: ${{ inputs.rm_status_id }}
           RM_URL: ${{ inputs.rm_url }}
           RM_KEY: ${{ secrets.rm_key }}
-          PREFIX: "${{ inputs.draft_prefix || 'WIP ' }}"
+          PREFIX: ${{ inputs.draft_prefix }}
           LABELS: ${{ inputs.labels }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set PR to draft and update subject
-        if: startsWith(inputs.pr_subject, inputs.draft_prefix || 'WIP ')
+        if: startsWith(inputs.pr_subject, inputs.draft_prefix)
         run: |
           gh pr ready "$PR_URL" --undo
           SUBJ=$(echo "$SUBJECT" | sed -e "s/^$PREFIX//i")
@@ -186,8 +193,8 @@ jobs:
         shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
-          SUBJECT: "${{ inputs.pr_subject }}"
-          PREFIX: "${{ inputs.draft_prefix || 'WIP ' }}"
+          SUBJECT: ${{ inputs.pr_subject }}
+          PREFIX: ${{ inputs.draft_prefix }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload artifacts for testing
