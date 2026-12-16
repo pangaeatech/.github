@@ -22,7 +22,7 @@ jobs:
         permissions:
             contents: read
             pull-requests: write
-        uses: pangaeatech/.github/.github/workflows/annotate-npm-dependencies.yml@v5
+        uses: pangaeatech/.github/.github/workflows/annotate-npm-dependencies.yml@v6
         with:
             pr_url: ${{github.event.pull_request.html_url}}
             branch: ${{github.head_ref}}
@@ -50,7 +50,7 @@ jobs:
         permissions:
             contents: read
             pull-requests: write
-        uses: pangaeatech/.github/.github/workflows/add-to-redmine.yml@v5
+        uses: pangaeatech/.github/.github/workflows/add-to-redmine.yml@v6
         with:
             pr_num: ${{github.event.pull_request.number}}
             pr_url: ${{github.event.pull_request.html_url}}
@@ -100,7 +100,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: pangaeatech/.github/.github/workflows/link-to-redmine.yml@v5
+    uses: pangaeatech/.github/.github/workflows/link-to-redmine.yml@v6
     with:
       pr_num: ${{github.event.pull_request.number}}
       pr_url: ${{github.event.pull_request.html_url}}
@@ -127,7 +127,7 @@ jobs:
     update-redmine:
         permissions:
             contents: read
-        uses: pangaeatech/.github/.github/workflows/update-redmine.yml@v5
+        uses: pangaeatech/.github/.github/workflows/update-redmine.yml@v6
         with:
             pr_num: ${{github.event.pull_request.number}}
             cmt_url: ${{github.event.review.html_url}}
@@ -157,7 +157,7 @@ jobs:
         if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
         permissions:
             contents: read
-        uses: pangaeatech/.github/.github/workflows/edit-redmine.yml@v5
+        uses: pangaeatech/.github/.github/workflows/edit-redmine.yml@v6
         with:
             pr_num: ${{github.event.pull_request.number}}
             pr_url: ${{github.event.pull_request.html_url}}
@@ -192,9 +192,85 @@ jobs:
             pull-requests: write
             checks: read
             statuses: read
-        uses: pangaeatech/.github/.github/workflows/create-pull-request.yml@v5
+        uses: pangaeatech/.github/.github/workflows/create-pull-request.yml@v6
         with:
             base_branch: main
             draft: false
             labels: "auto-pr"
 ```
+
+### 7. [Push Artifacts](.github/workflows/push-artifacts.yml)
+
+Push named artifacts as individual zip files to the Redmine Files section or to a specific issue
+
+#### Example Usage:
+
+```yaml
+name: Build and Push Artifacts
+on:
+    pull_request:
+        branches: [main]
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: read
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v4
+            - run: npm install && npm run build && npm run test
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: dist
+                  path: dist
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: coverage
+                  path: coverage
+            - uses: pangaeatech/.github/.github/workflows/push-artifacts.yml@v6
+              with:
+                  rm_url: "https://redmine.mycompany.com/"
+                  rm_project_id: "myproject"
+                  prepend: "PR-${{ github.event.pull_request.number }}-"
+              secrets:
+                  rm_key: ${{ secrets.REDMINE_API_KEY }}
+```
+
+### 8. [Update Redmine Wiki](.github/workflows/update-wiki.yml)
+
+Update the Redmine wiki page with the content of a file from an artifact.
+
+#### Example Usage:
+
+````yaml
+name: Update Redmine Wiki
+on:
+  push:
+    branches: [main]
+jobs:
+  update_wiki:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+      - run: npm install && npm run docs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wiki
+          path: docs/wiki.md
+      - uses: pangaeatech/.github/.github/workflows/update-wiki.yml@main
+        with:
+          rm_url: https://redmine.example.com/
+          rm_project_id: "myproject"
+          artifact: wiki
+          file: wiki.md
+          page: "Wiki Page Name"
+          comment: "Updated via GitHub Actions"
+      secrets:
+        rm_key: ${{ secrets.REDMINE_API_KEY }}
+```
+````
