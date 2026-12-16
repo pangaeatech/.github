@@ -1,0 +1,128 @@
+# Updates a custom field value in any issues in Redmine linked to the specified pull request.
+#
+# Example Usage:
+# --------------
+# name: Update Custom Field
+# on:
+#   pull_request:
+#     types: [closed, reopened, converted_to_draft, ready_for_review, review_requested]
+# jobs:
+#   update-field:
+#     permissions:
+#       contents: read
+#     uses: pangaeatech/.github/.github/workflows/update-field.yml@main
+#     with:
+#       field_id: 18
+#       field_value: ${{github.event.action}}
+#       pr_num: ${{github.event.pull_request.number}}
+#       rm_url: "https://redmine.mycompany.com/"
+#       rm_project_id: "testproject"
+#       rm_field_id: 11
+#     secrets:
+#       rm_key: ${{ secrets.REDMINE_API_KEY }}
+
+name: Update Redmine
+on:
+  workflow_call:
+    inputs:
+      pr_num:
+        # The Pull Request Number
+        required: true
+        type: string
+      rm_url:
+        # The Redmine URL
+        required: true
+        type: string
+      rm_project_id:
+        # The Project's unique id
+        required: true
+        type: string
+      rm_field_id:
+        # The redmine custom field ID which stores the PR number
+        # NOTE: This field must have "Used as a Filter" enabled in Redmine
+        required: true
+        type: number
+      field_id:
+        # The custom field to update
+        required: true
+        type: number
+      field_value:
+        # The value to set the custom field to
+        required: true
+        type: string
+      update_type:
+        # The type of update to perform on the custom field:
+        #  - "overwrite" - Always overwrite the field with the specified value
+        #  - "empty" - Only update the field if it is currently empty
+        #  - "contains" - Only update the field if it does not already contain the specified value (default)
+        default: "contains"
+        required: false
+        type: string
+    secrets:
+      rm_key:
+        # The REST API Key of the redmine user to post as
+        # NOTE: This user MUST have permission to update issues in the Redmine project specified by rm_project_id
+        required: true
+jobs:
+  annotate:
+    runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/images/rmsync:latest
+
+    steps:
+      - name: Setup localhost for testing
+        if: ${{ inputs.rm_url == 'http://localhost:8080' }}
+        run: |
+          rand=$((RANDOM % 10000))
+          rand2=$((RANDOM % 10000))
+          rand3=$((RANDOM % 10000))
+          echo "{\"issues\": [{ \"id\": $rand }, { \"id\": $rand2 }, { \"id\": $rand3 }]}" > /tmp/issues.json
+          npm install serve
+          npx serve -s /tmp -l 8080 &
+          for _ in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8080/issues.json && break
+            sleep 1
+          done
+        shell: bash
+
+      - name: Update task in Redmine
+        run: |
+          curl -s -X GET -H "X-Redmine-API-Key: ${RM_KEY}" "$RM_URL/issues.json?project_id=${RM_PROJ}&cf_${RM_FIELD_ID}=${PR_NUM}&status_id=*" > /tmp/issues.txt
+          jq --null-input --arg key "$RM_KEY" --arg value "$VALUE" --arg id "$ID" '{key:$key,custom_fields:[{value:$value,id:$id}]}' > /tmp/body.json
+          for RM_ISSUE in $(cat /tmp/issues.txt | jq '.issues[]?.id'); do
+            CURRENT_VALUE=$(jq -r ".issues[] | select(.id == ${RM_ISSUE}) | .custom_fields[] | select(.id == ${FIELD}) | .value" /tmp/issues.txt)
+
+            if [[ "$UPDATE_TYPE" == "empty" ]]; then
+              if [[ "$CURRENT_VALUE" != "null" && "$CURRENT_VALUE" != "" ]]; then
+                echo "Skipping issue $RM_ISSUE because field $FIELD is not empty (current value: $CURRENT_VALUE)"
+                continue
+              fi
+            elif [[ "$UPDATE_TYPE" == "contains" ]]; then
+              if [[ "$CURRENT_VALUE" == *"$VALUE"* ]]; then
+                echo "Skipping issue $RM_ISSUE because field $FIELD already contains value '$VALUE' (current value: $CURRENT_VALUE)"
+                continue
+              fi
+            fi
+
+            curl -s -X PUT -H "Content-Type: application/json" -d "@/tmp/body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
+          done;
+        shell: bash
+        env:
+          PR_NUM: ${{ inputs.pr_num }}
+          FIELD: ${{ inputs.field_id }}
+          VALUE: ${{ inputs.field_value }}
+          UPDATE_TYPE: ${{ inputs.update_type }}
+          RM_PROJ: ${{ inputs.rm_project_id }}
+          RM_FIELD_ID: ${{ inputs.rm_field_id }}
+          RM_URL: ${{ inputs.rm_url }}
+          RM_KEY: ${{ secrets.rm_key }}
+
+      - name: Upload artifacts for testing
+        if: ${{ inputs.rm_url == 'http://localhost:8080' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-artifacts-update-redmine
+          overwrite: true
+          path: |
+            /tmp/issues.json
+            /tmp/issues.txt
+            /tmp/body.json

@@ -114,7 +114,7 @@ jobs:
 
 ### 4. [Update Redmine](.github/workflows/update-redmine.yml)
 
-Updates any issues in your [Redmine](https://redmine.org/) deployment which are linked to the specified pull request.
+Adds a note to any issues in your [Redmine](https://redmine.org/) deployment which are linked to the specified pull request.
 
 #### Example Usage:
 
@@ -243,7 +243,7 @@ Update the Redmine wiki page with the content of a file from an artifact.
 
 #### Example Usage:
 
-````yaml
+```yaml
 name: Update Redmine Wiki
 on:
   push:
@@ -273,4 +273,30 @@ jobs:
       secrets:
         rm_key: ${{ secrets.REDMINE_API_KEY }}
 ```
-````
+
+### 9. [Update Custom Field](.github/workflows/update-field.yml)
+
+Updates a custom field value in any issues in Redmine linked to the specified pull request.
+
+#### Example Usage:
+
+```yaml
+name: Update Custom Field
+on:
+    pull_request:
+        types: [closed, reopened, converted_to_draft, ready_for_review, review_requested]
+jobs:
+    update-field:
+        permissions:
+            contents: read
+        uses: pangaeatech/.github/.github/workflows/update-field.yml@main
+        with:
+            field_id: 18
+            field_value: ${{github.event.action}}
+            pr_num: ${{github.event.pull_request.number}}
+            rm_url: "https://redmine.mycompany.com/"
+            rm_project_id: "testproject"
+            rm_field_id: 11
+        secrets:
+            rm_key: ${{ secrets.REDMINE_API_KEY }}
+```
