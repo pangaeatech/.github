@@ -3,7 +3,7 @@
 #
 # Example Usage:
 # --------------
-# name: My favorite workflow
+# name: Annotate Dependabot NPM Dependencies
 # on:
 #   pull_request:
 #     types: [opened, synchronize, reopened]
@@ -36,6 +36,7 @@ jobs:
     steps:
       - name: Retrieve dependabot metadata
         id: metadata
+        if: ${{ !startsWith(inputs.pr_url, 'http://localhost') }}
         uses: dependabot/fetch-metadata@v3.1.0
         with:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
@@ -49,23 +50,47 @@ jobs:
           node-version-file: ".nvmrc"
           cache: "npm"
 
+      - name: Setup gh for testing
+        if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
+        run: |
+          mkdir -p /tmp/shim
+          cat > /tmp/shim/gh <<'SHIM'
+          #!/usr/bin/env bash
+          printf '%s\n' "$*" >> /tmp/gh.log
+          SHIM
+          chmod +x /tmp/shim/gh
+          echo /tmp/shim >> "$GITHUB_PATH"
+        shell: bash
+
       - name: Generate comment
-        if: ${{ steps.metadata.outputs.package-ecosystem == 'npm_and_yarn' }}
+        if: ${{ startsWith(inputs.pr_url, 'http://localhost') || steps.metadata.outputs.package-ecosystem == 'npm_and_yarn' }}
         run: |
           if [ -e "package-lock.json" ]; 
           then npm ci;
           fi;
-          echo "### \`${PR_DEPS//,/, }\` in \`${PR_DIR}\`" > body.txt;
-          echo "\`\`\`" >> body.txt;
+          echo "### \`${PR_DEPS//,/, }\` in \`${PR_DIR}\`" > /tmp/body.txt;
+          echo "\`\`\`" >> /tmp/body.txt;
           if [ -e "package-lock.json" ];
-          then npm ls "${PR_DEPS//,/ }" >> body.txt;
-          else yarn why "${PR_DEPS//,/ }" >> body.txt;
+          then npm ls "${PR_DEPS//,/ }" >> /tmp/body.txt;
+          else yarn why "${PR_DEPS//,/ }" >> /tmp/body.txt;
           fi;
-          echo "\`\`\`" >> body.txt;
-          gh pr comment "$PR_URL" -F body.txt;
+          echo "\`\`\`" >> /tmp/body.txt;
+
+          gh pr comment "$PR_URL" -F /tmp/body.txt;
+        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           PR_DIR: ${{ steps.metadata.outputs.directory }}
-          PR_DEPS: ${{ steps.metadata.outputs.dependency-names }}
+          PR_DEPS: ${{ steps.metadata.outputs.dependency-names || 'prettier' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         working-directory: "./${{ steps.metadata.outputs.directory }}"
+
+      - name: Upload artifacts for testing
+        if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-artifacts-annotate-npm-dependencies
+          overwrite: true
+          path: |
+            /tmp/body.txt
+            /tmp/gh.log

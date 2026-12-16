@@ -1,0 +1,20 @@
+name: Automatically Create Release on New Tags
+concurrency: auto-pr-${{ github.ref }}
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - run: gh release create "$REF_NAME" --title "$REF_NAME" --generate-notes --latest --target "$SHA" --verify-tag
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}

@@ -1,8 +1,8 @@
-# Updates the title and description of any issues in Redmine linked to the specified pull request.
+# Changes the title and description of any issues in Redmine linked to the specified pull request.
 #
 # Example Usage:
 # --------------
-# name: My favorite workflow
+# name: Edit Redmine
 # on:
 #   pull_request:
 #     types: [edited]
@@ -24,7 +24,7 @@
 #     secrets:
 #       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
-name: Update Redmine
+name: Edit Redmine
 on:
   workflow_call:
     inputs:
@@ -42,6 +42,7 @@ on:
         type: string
       pr_body:
         # The Pull Request Description (optional)
+        default: ""
         required: false
         type: string
       rm_url:
@@ -58,7 +59,8 @@ on:
         required: true
         type: number
       draft_prefix:
-        # If the Pull Request has this prefix (case insensitive), then it will be set to Draft upon being added successfully to Redmine (optional - defaults to "WIP " if not specified).
+        # If the Pull Request has this prefix (case insensitive), then it will be set to Draft upon being added successfully to Redmine (optional - defaults to "WIP " if not specified).  Setting to "" will force ALL PRs to be draft.
+        default: "WIP "
         required: false
         type: string
     secrets:
@@ -73,25 +75,87 @@ jobs:
     container: ghcr.io/pangaeatech/images/rmsync:latest
 
     steps:
-      - name: Update task in Redmine
+      - name: Setup localhost for testing
+        if: ${{ inputs.rm_url == 'http://localhost:8080' }}
+        run: |
+          rand=$((RANDOM % 10000))
+          rand2=$((RANDOM % 10000))
+          rand3=$((RANDOM % 10000))
+          echo "{\"issues\": [{ \"id\": $rand }, { \"id\": $rand2 }, { \"id\": $rand3 }]}" > /tmp/issues.json
+          npm install serve
+          npx serve -s /tmp -l 8080 &
+          for _ in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8080/issues.json && break
+            sleep 1
+          done
+        shell: bash
+
+      - name: Setup gh for testing
+        if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
+        run: |
+          mkdir -p /tmp/shim
+          cat > /tmp/shim/gh <<'SHIM'
+          #!/usr/bin/env bash
+          printf '%s\n' "$*" >> /tmp/gh.log
+          SHIM
+          chmod +x /tmp/shim/gh
+          echo /tmp/shim >> "$GITHUB_PATH"
+        shell: bash
+
+      - name: Edit task in Redmine
         run: |
           SUBJ=$(echo "$PR_SUBJECT" | sed -e "s/^$PREFIX//i")
-          BODY=$(echo "Linked to [Pull Request $PR_NUM]($PR_URL)
+          CONTENT=$(echo "$PR_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' | jq -Rsj 'explode | map(if . > 65535 then 65533 else . end) | implode' | head -c 100000)
+          if [[ -z "$CONTENT" ]]; then
+            BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL"
+          else
+            BODY="Linked to \"Pull Request $PR_NUM\":$PR_URL
 
-             $PR_BODY" | pandoc -f gfm -t html | pandoc -f html -t textile | LC_ALL=UTF-8 sed -e 's/<tt>/<code>/g' -e 's/<\/tt>/<\/code>/g' -e 's/<hr *\/>/----/g' -e "s/[\xF0-\xF7].../�/g");
+          {{collapse(Additional Details...)
+          $CONTENT
+          }}"
+          fi;
           jq --null-input --arg key "$RM_KEY" --arg subj "$SUBJ" --arg desc "$BODY" '{key:$key,issue:{subject:$subj,description:$desc}}' > /tmp/body.json
           curl -s -X GET -H "X-Redmine-API-Key: ${RM_KEY}" "$RM_URL/issues.json?project_id=${RM_PROJ}&cf_${RM_FIELD_ID}=${PR_NUM}&status_id=*" > /tmp/issues.txt
           for RM_ISSUE in $(cat /tmp/issues.txt | jq '.issues[]?.id'); do
           curl -s -X PUT -H "Content-Type: application/json" -d "@/tmp/body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
           done;
+        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
-          PR_NUM: ${{ Inputs.pr_num }}
+          PR_NUM: ${{ inputs.pr_num }}
           PR_SUBJECT: ${{ inputs.pr_subject }}
           PR_BODY: ${{ inputs.pr_body }}
           RM_PROJ: ${{ inputs.rm_project_id }}
           RM_FIELD_ID: ${{ inputs.rm_field_id }}
           RM_URL: ${{ inputs.rm_url }}
           RM_KEY: ${{ secrets.rm_key }}
-          PREFIX: "${{ inputs.draft_prefix || 'WIP ' }}"
+          PREFIX: ${{ inputs.draft_prefix }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set PR to draft and update subject
+        if: ${{ startsWith(inputs.pr_subject, inputs.draft_prefix) }}
+        run: |
+          gh pr ready "$PR_URL" --undo
+          if [[ -n "$PREFIX" ]]; then
+            SUBJ=$(echo "$SUBJECT" | sed -e "s/^$PREFIX//i")
+            gh pr edit "$PR_URL" --title "$SUBJ"
+          fi
+        shell: bash
+        env:
+          PR_URL: ${{ inputs.pr_url }}
+          SUBJECT: ${{ inputs.pr_subject }}
+          PREFIX: ${{ inputs.draft_prefix }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload artifacts for testing
+        if: ${{ inputs.rm_url == 'http://localhost:8080' || startsWith(inputs.pr_url, 'http://localhost') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-artifacts-edit-redmine
+          overwrite: true
+          path: |
+            /tmp/issues.json
+            /tmp/issues.txt
+            /tmp/body.json
+            /tmp/gh.log

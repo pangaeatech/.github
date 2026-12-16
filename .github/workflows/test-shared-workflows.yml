@@ -1,0 +1,628 @@
+name: Test Shared Workflows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  PR_URL: http://localhost/pr/42
+  RM_URL: http://localhost:8080
+
+jobs:
+  # NOTE: Each reusable workflow uploads a fixed-name artifact (with overwrite),
+  # so multiple scenarios of the same workflow are chained: each scenario runs
+  # only after the previous scenario's assertions have consumed its artifact.
+
+  # ---------------------------------------------------------------- add-to-redmine
+  # Scenario 1: everything specified, "WIP " prefix, labels, markdown body
+  add-to-redmine:
+    uses: ./.github/workflows/add-to-redmine.yml
+    with:
+      pr_num: "42"
+      pr_url: http://localhost/pr/42
+      pr_subject: "WIP Test PR"
+      pr_body: "Body **text**"
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_tracker_id: 13
+      rm_version_id: 10
+      rm_field_id: 11
+      rm_pct_done: 90
+      rm_status_id: 1
+      rm_priority_id: 3
+      labels: test-label
+    secrets:
+      rm_key: testkey
+
+  assert-add-to-redmine:
+    needs: add-to-redmine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-add-to-redmine
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name body.json | head -n1)")
+          ID=$(jq '.issue.id' "$A/issues.json")
+
+          # Request body sent to Redmine
+          jq -e '.key == "testkey"' "$A/body.json"
+          jq -e '.issue.subject == "Test PR"' "$A/body.json"
+          jq -e '.issue.project_id == "testproject"' "$A/body.json"
+          jq -e '.issue.tracker_id == "13"' "$A/body.json"
+          jq -e '.issue.fixed_version_id == "10"' "$A/body.json"
+          jq -e '.issue.done_ratio == "90"' "$A/body.json"
+          jq -e '.issue.status_id == "1"' "$A/body.json"
+          jq -e '.issue.priority_id == "3"' "$A/body.json"
+          jq -e '.issue.custom_fields == [{"value":"42","id":"11"}]' "$A/body.json"
+          # A non-empty body is wrapped in a collapsible section after the link
+          jq -e '.issue.description | test("^Linked to \"Pull Request 42\":http://localhost/pr/42\\n\\n\\{\\{collapse\\(Additional Details\\.\\.\\.\\)\\n\\s*Body \\*text\\*\\s*\\}\\}$")' "$A/body.json"
+
+          # Response from Redmine was captured
+          jq -e --argjson id "$ID" '.issue.id == $id' "$A/issue.txt"
+
+          # gh calls
+          grep -Fxq "pr comment $PR_URL -b Added as [Redmine Task $ID]($RM_URL/issues/$ID)" "$A/gh.log"
+          grep -Fxq "pr edit --add-label test-label" "$A/gh.log"
+          grep -Fxq "pr ready $PR_URL --undo" "$A/gh.log"
+          grep -Fxq "pr edit $PR_URL --title Test PR" "$A/gh.log"
+          [ "$(wc -l < "$A/gh.log")" -eq 4 ]
+
+  # Scenario 2: minimal - priority 0 is omitted, empty body has no collapsible
+  # section, no labels, and a subject without the draft prefix is left alone
+  add-to-redmine-minimal:
+    needs: assert-add-to-redmine
+    uses: ./.github/workflows/add-to-redmine.yml
+    with:
+      pr_num: "43"
+      pr_url: http://localhost/pr/43
+      pr_subject: "Plain PR"
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_field_id: 11
+      rm_priority_id: 0
+    secrets:
+      rm_key: testkey
+
+  assert-add-to-redmine-minimal:
+    needs: add-to-redmine-minimal
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-add-to-redmine
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name body.json | head -n1)")
+          ID=$(jq '.issue.id' "$A/issues.json")
+
+          jq -e '.issue.subject == "Plain PR"' "$A/body.json"
+          jq -e '.issue.project_id == "testproject"' "$A/body.json"
+          jq -e '.issue.custom_fields == [{"value":"43","id":"11"}]' "$A/body.json"
+          # priority_id must be omitted entirely when 0
+          jq -e '.issue | has("priority_id") | not' "$A/body.json"
+          # tracker_id, fixed_version_id, and status_id are likewise omitted when 0
+          jq -e '.issue | has("tracker_id") | not' "$A/body.json"
+          jq -e '.issue | has("fixed_version_id") | not' "$A/body.json"
+          jq -e '.issue | has("status_id") | not' "$A/body.json"
+          # Empty body: just the link, no collapsible section
+          jq -e '.issue.description == "Linked to \"Pull Request 43\":http://localhost/pr/43"' "$A/body.json"
+
+          # Only the comment: no labels, not a draft
+          grep -Fxq "pr comment http://localhost/pr/43 -b Added as [Redmine Task $ID]($RM_URL/issues/$ID)" "$A/gh.log"
+          [ "$(wc -l < "$A/gh.log")" -eq 1 ]
+
+  # Scenario 3: empty draft_prefix forces every PR to draft (title untouched);
+  # multiple labels are passed through as given
+  add-to-redmine-all-draft:
+    needs: assert-add-to-redmine-minimal
+    uses: ./.github/workflows/add-to-redmine.yml
+    with:
+      pr_num: "44"
+      pr_url: http://localhost/pr/44
+      pr_subject: "Any PR"
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_field_id: 11
+      rm_priority_id: 2
+      draft_prefix: ""
+      labels: "label-a,label-b"
+    secrets:
+      rm_key: testkey
+
+  assert-add-to-redmine-all-draft:
+    needs: add-to-redmine-all-draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-add-to-redmine
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name body.json | head -n1)")
+          ID=$(jq '.issue.id' "$A/issues.json")
+
+          jq -e '.issue.subject == "Any PR"' "$A/body.json"
+          jq -e '.issue.priority_id == "2"' "$A/body.json"
+          jq -e '.issue | has("tracker_id") | not' "$A/body.json"
+          jq -e '.issue | has("fixed_version_id") | not' "$A/body.json"
+          jq -e '.issue | has("status_id") | not' "$A/body.json"
+
+          grep -Fxq "pr comment http://localhost/pr/44 -b Added as [Redmine Task $ID]($RM_URL/issues/$ID)" "$A/gh.log"
+          grep -Fxq "pr edit --add-label label-a,label-b" "$A/gh.log"
+          grep -Fxq "pr ready http://localhost/pr/44 --undo" "$A/gh.log"
+          # No title edit when the prefix is empty
+          ! grep -q -- "--title" "$A/gh.log"
+          [ "$(wc -l < "$A/gh.log")" -eq 3 ]
+
+  # Scenario 4: custom, case-insensitive draft prefix; markdown to textile
+  # conversion and sanitising of characters outside the BMP
+  add-to-redmine-custom-prefix:
+    needs: assert-add-to-redmine-all-draft
+    uses: ./.github/workflows/add-to-redmine.yml
+    with:
+      pr_num: "45"
+      pr_url: http://localhost/pr/45
+      pr_subject: "draft: Custom prefix"
+      pr_body: |
+        Emoji 😀 and `code` and **bold**
+
+        ---
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_field_id: 11
+      draft_prefix: "DRAFT: "
+    secrets:
+      rm_key: testkey
+
+  assert-add-to-redmine-custom-prefix:
+    needs: add-to-redmine-custom-prefix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-add-to-redmine
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name body.json | head -n1)")
+          ID=$(jq '.issue.id' "$A/issues.json")
+
+          jq -e '.issue.subject == "Custom prefix"' "$A/body.json"
+          jq -e '.issue.description | contains("*bold*")' "$A/body.json"
+          jq -e '.issue.description | test("@code@|<code>code</code>")' "$A/body.json"
+          jq -e '.issue.description | contains("<tt>") | not' "$A/body.json"
+          # Horizontal rule converted to textile
+          jq -e '.issue.description | test("(^|\\n)\\s*----\\s*(\\n|$)")' "$A/body.json"
+          # Characters above U+FFFF are replaced with U+FFFD
+          jq -e '.issue.description | contains("\ufffd") and (explode | all(. <= 65535))' "$A/body.json"
+
+          grep -Fxq "pr comment http://localhost/pr/45 -b Added as [Redmine Task $ID]($RM_URL/issues/$ID)" "$A/gh.log"
+          grep -Fxq "pr ready http://localhost/pr/45 --undo" "$A/gh.log"
+          grep -Fxq "pr edit http://localhost/pr/45 --title Custom prefix" "$A/gh.log"
+          [ "$(wc -l < "$A/gh.log")" -eq 3 ]
+
+  # ---------------------------------------------------------------- edit-redmine
+  # Scenario 1: non-draft subject with a body; the PR must not be touched
+  edit-redmine:
+    uses: ./.github/workflows/edit-redmine.yml
+    with:
+      pr_num: "42"
+      pr_url: http://localhost/pr/42
+      pr_subject: "New title"
+      pr_body: "New body"
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_field_id: 11
+    secrets:
+      rm_key: testkey
+
+  assert-edit-redmine:
+    needs: edit-redmine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-edit-redmine
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name body.json | head -n1)")
+
+          # Redmine search returned the 3 canned issues
+          jq -e '.issues | length == 3' "$A/issues.txt"
+          cmp "$A/issues.json" "$A/issues.txt"
+
+          # Request body used for the update
+          jq -e '.key == "testkey"' "$A/body.json"
+          jq -e '.issue.subject == "New title"' "$A/body.json"
+          jq -e '.issue | keys == ["description","subject"]' "$A/body.json"
+          jq -e '.issue.description | test("^Linked to \"Pull Request 42\":http://localhost/pr/42\\n\\n\\{\\{collapse\\(Additional Details\\.\\.\\.\\)\\n\\s*New body\\s*\\}\\}$")' "$A/body.json"
+
+          # Editing Redmine must not touch the PR
+          [ ! -s "$A/gh.log" ] || { echo "unexpected gh calls:"; cat "$A/gh.log"; exit 1; }
+
+  # Scenario 2: "WIP " subject with an empty body; PR is set to draft and retitled
+  edit-redmine-draft:
+    needs: assert-edit-redmine
+    uses: ./.github/workflows/edit-redmine.yml
+    with:
+      pr_num: "46"
+      pr_url: http://localhost/pr/46
+      pr_subject: "wip Draft title"
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_field_id: 11
+    secrets:
+      rm_key: testkey
+
+  assert-edit-redmine-draft:
+    needs: edit-redmine-draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-edit-redmine
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name body.json | head -n1)")
+
+          jq -e '.issues | length == 3' "$A/issues.txt"
+
+          jq -e '.issue.subject == "Draft title"' "$A/body.json"
+          # Empty body: just the link, no collapsible section
+          jq -e '.issue.description == "Linked to \"Pull Request 46\":http://localhost/pr/46"' "$A/body.json"
+
+          grep -Fxq "pr ready http://localhost/pr/46 --undo" "$A/gh.log"
+          grep -Fxq "pr edit http://localhost/pr/46 --title Draft title" "$A/gh.log"
+          [ "$(wc -l < "$A/gh.log")" -eq 2 ]
+
+  # Scenario 3: empty draft_prefix forces draft without retitling
+  edit-redmine-all-draft:
+    needs: assert-edit-redmine-draft
+    uses: ./.github/workflows/edit-redmine.yml
+    with:
+      pr_num: "47"
+      pr_url: http://localhost/pr/47
+      pr_subject: "Any title"
+      pr_body: "Some body"
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_field_id: 11
+      draft_prefix: ""
+    secrets:
+      rm_key: testkey
+
+  assert-edit-redmine-all-draft:
+    needs: edit-redmine-all-draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-edit-redmine
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name body.json | head -n1)")
+
+          jq -e '.issue.subject == "Any title"' "$A/body.json"
+          jq -e '.issue.description | contains("Some body")' "$A/body.json"
+
+          grep -Fxq "pr ready http://localhost/pr/47 --undo" "$A/gh.log"
+          ! grep -q -- "--title" "$A/gh.log"
+          [ "$(wc -l < "$A/gh.log")" -eq 1 ]
+
+  # ---------------------------------------------------------------- link-to-redmine
+  # Scenario 1: with a label
+  link-to-redmine:
+    uses: ./.github/workflows/link-to-redmine.yml
+    with:
+      pr_num: "42"
+      pr_url: http://localhost/pr/42
+      rm_url: http://localhost:8080
+      rm_issue: "7"
+      rm_field_id: 11
+      labels: linked-label
+    secrets:
+      rm_key: testkey
+
+  assert-link-to-redmine:
+    needs: link-to-redmine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-link-to-redmine
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name body.json | head -n1)")
+
+          jq -e '.key == "testkey"' "$A/body.json"
+          jq -e '.issue.notes == "Linked to \"Pull Request 42\":http://localhost/pr/42"' "$A/body.json"
+          jq -e '.issue.custom_fields == [{"value":"42","id":"11"}]' "$A/body.json"
+          jq -e '.issue | keys == ["custom_fields","notes"]' "$A/body.json"
+
+          grep -Fxq "pr comment $PR_URL -b Linked to [Redmine Task 7]($RM_URL/issues/7)" "$A/gh.log"
+          grep -Fxq "pr edit --add-label linked-label" "$A/gh.log"
+          [ "$(wc -l < "$A/gh.log")" -eq 2 ]
+
+  # Scenario 2: no labels
+  link-to-redmine-no-labels:
+    needs: assert-link-to-redmine
+    uses: ./.github/workflows/link-to-redmine.yml
+    with:
+      pr_num: "48"
+      pr_url: http://localhost/pr/48
+      rm_url: http://localhost:8080
+      rm_issue: "9"
+      rm_field_id: 12
+    secrets:
+      rm_key: testkey
+
+  assert-link-to-redmine-no-labels:
+    needs: link-to-redmine-no-labels
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-link-to-redmine
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name body.json | head -n1)")
+
+          jq -e '.issue.notes == "Linked to \"Pull Request 48\":http://localhost/pr/48"' "$A/body.json"
+          jq -e '.issue.custom_fields == [{"value":"48","id":"12"}]' "$A/body.json"
+
+          grep -Fxq "pr comment http://localhost/pr/48 -b Linked to [Redmine Task 9]($RM_URL/issues/9)" "$A/gh.log"
+          [ "$(wc -l < "$A/gh.log")" -eq 1 ]
+
+  # ---------------------------------------------------------------- update-redmine
+  # Scenario 1: explicit action with a body
+  update-redmine:
+    uses: ./.github/workflows/update-redmine.yml
+    with:
+      pr_num: "42"
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_field_id: 11
+      cmt_url: http://localhost/pr/42#review-1
+      cmt_user: reviewer
+      cmt_body: "Looks **good**"
+      cmt_action: approved
+    secrets:
+      rm_key: testkey
+
+  assert-update-redmine:
+    needs: update-redmine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-update-redmine
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name body.json | head -n1)")
+
+          jq -e '.issues | length == 3' "$A/issues.txt"
+          cmp "$A/issues.json" "$A/issues.txt"
+
+          jq -e '.key == "testkey"' "$A/body.json"
+          jq -e '.issue | keys == ["notes"]' "$A/body.json"
+          # Markdown link and emphasis are converted to textile
+          jq -e '.issue.notes | contains("\"reviewer approved\":http://localhost/pr/42#review-1")' "$A/body.json"
+          jq -e '.issue.notes | contains("Looks *good*")' "$A/body.json"
+
+  # Scenario 2: default action ("commented") and an empty comment body
+  update-redmine-default-action:
+    needs: assert-update-redmine
+    uses: ./.github/workflows/update-redmine.yml
+    with:
+      pr_num: "49"
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_field_id: 11
+      cmt_url: http://localhost/pr/49#comment-1
+      cmt_user: someone
+    secrets:
+      rm_key: testkey
+
+  assert-update-redmine-default-action:
+    needs: update-redmine-default-action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-update-redmine
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name body.json | head -n1)")
+
+          jq -e '.issues | length == 3' "$A/issues.txt"
+
+          jq -e '.issue.notes | contains("\"someone commented\":http://localhost/pr/49#comment-1")' "$A/body.json"
+          jq -e '.issue.notes | contains("approved") | not' "$A/body.json"
+
+  # ---------------------------------------------------------------- create-pull-request
+  # Scenario 1: no PR exists -> draft PR created and labelled
+  create-pull-request:
+    uses: ./.github/workflows/create-pull-request.yml
+    with:
+      base_branch: main
+      draft: true
+      labels: auto-pr
+      test_mode: true
+
+  assert-create-pull-request:
+    needs: create-pull-request
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-create-pull-request
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          LOG=$(find artifacts -name gh.log | head -n1)
+          cat "$LOG"
+
+          # The shimmed gh reports no PR, so a draft PR must be created and labelled
+          grep -Fxq "pr view --json state --jq .state" "$LOG"
+          grep -Eq '^pr create -d -B main -t .+ -b $' "$LOG"
+          grep -Fxq "pr edit --add-label auto-pr" "$LOG"
+          grep -Fxq "pr view --json number -q .number" "$LOG"
+          grep -Fxq "pr view --json url -q .url" "$LOG"
+
+  check-create-pull-request-outputs:
+    needs: create-pull-request
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          [ "${{ needs.create-pull-request.outputs.pr_created }}" = "true" ]
+
+  # Scenario 2: no PR exists, non-draft, base branch override, no labels
+  create-pull-request-nondraft:
+    needs: assert-create-pull-request
+    uses: ./.github/workflows/create-pull-request.yml
+    with:
+      base_branch: develop
+      draft: false
+      test_mode: true
+
+  assert-create-pull-request-nondraft:
+    needs: create-pull-request-nondraft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-create-pull-request
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          LOG=$(find artifacts -name gh.log | head -n1)
+          cat "$LOG"
+
+          grep -Eq '^pr create -B develop -t .+ -b $' "$LOG"
+          ! grep -q -- "pr create -d" "$LOG"
+          # No labels requested
+          ! grep -q -- "--add-label" "$LOG"
+          [ "$(grep -c '^pr create' "$LOG")" -eq 1 ]
+          [ "${{ needs.create-pull-request-nondraft.outputs.pr_created }}" = "true" ]
+
+  # Scenario 3: an OPEN PR already exists -> nothing is created or labelled
+  create-pull-request-existing:
+    needs: assert-create-pull-request-nondraft
+    uses: ./.github/workflows/create-pull-request.yml
+    with:
+      base_branch: main
+      draft: true
+      labels: auto-pr
+      test_mode: true
+      test_pr_state: OPEN
+
+  assert-create-pull-request-existing:
+    needs: create-pull-request-existing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-create-pull-request
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          LOG=$(find artifacts -name gh.log | head -n1)
+          cat "$LOG"
+
+          grep -Fxq "pr view --json state --jq .state" "$LOG"
+          ! grep -q '^pr create' "$LOG"
+          ! grep -q -- "--add-label" "$LOG"
+          # Existing PR number and URL are still looked up
+          grep -Fxq "pr view --json number -q .number" "$LOG"
+          grep -Fxq "pr view --json url -q .url" "$LOG"
+          [ "${{ needs.create-pull-request-existing.outputs.pr_created }}" = "false" ]
+
+  # ---------------------------------------------------------------- annotate-npm-dependencies
+  annotate-npm-dependencies:
+    uses: ./.github/workflows/annotate-npm-dependencies.yml
+    with:
+      pr_url: http://localhost/pr/42
+      branch: test-branch
+
+  assert-annotate-npm-dependencies:
+    needs: annotate-npm-dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-annotate-npm-dependencies
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name body.txt | head -n1)")
+          cat "$A/body.txt"
+
+          head -n1 "$A/body.txt" | grep -Fxq '### `prettier` in ``'
+          grep -Fxq '```' "$A/body.txt"
+          grep -Eq 'prettier@[0-9]+\.[0-9]+' "$A/body.txt"
+
+          grep -Fxq "pr comment $PR_URL -F /tmp/body.txt" "$A/gh.log"
+          [ "$(wc -l < "$A/gh.log")" -eq 1 ]

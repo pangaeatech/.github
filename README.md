@@ -12,7 +12,7 @@ identify the direct dependencies that are impacted.
 #### Example Usage:
 
 ```yaml
-name: My favorite workflow
+name: Annotate Dependabot NPM Dependencies
 on:
     pull_request:
         types: [opened, synchronize, reopened]
@@ -22,7 +22,7 @@ jobs:
         permissions:
             contents: read
             pull-requests: write
-        uses: pangaeatech/.github/.github/workflows/annotate-npm-dependencies.yml@main
+        uses: pangaeatech/.github/.github/workflows/annotate-npm-dependencies.yml@v5
         with:
             pr_url: ${{github.event.pull_request.html_url}}
             branch: ${{github.head_ref}}
@@ -40,7 +40,7 @@ for the current pull request. Adds a link to the new issue to the pull request.
 #### Example Usage:
 
 ```yaml
-name: My favorite workflow
+name: Add to Redmine
 on:
     pull_request:
         types: [opened]
@@ -50,7 +50,7 @@ jobs:
         permissions:
             contents: read
             pull-requests: write
-        uses: pangaeatech/.github/.github/workflows/add-to-redmine.yml@main
+        uses: pangaeatech/.github/.github/workflows/add-to-redmine.yml@v5
         with:
             pr_num: ${{github.event.pull_request.number}}
             pr_url: ${{github.event.pull_request.html_url}}
@@ -61,6 +61,10 @@ jobs:
             rm_tracker_id: 13
             rm_version_id: 10
             rm_field_id: 11
+            rm_pct_done: 90
+            rm_status_id: 1
+            rm_priority_id: 3
+            labels: "redmine-added"
         secrets:
             rm_key: ${{ secrets.REDMINE_API_KEY }}
 ```
@@ -72,7 +76,7 @@ Links the pull request to an existing issue in your [Redmine](https://redmine.or
 #### Example Usage:
 
 ```yaml
-name: My favorite workflow
+name: Link to Redmine
 on:
   pull_request:
     types: [opened]
@@ -96,13 +100,14 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: pangaeatech/.github/.github/workflows/link-to-redmine.yml@main
+    uses: pangaeatech/.github/.github/workflows/link-to-redmine.yml@v5
     with:
       pr_num: ${{github.event.pull_request.number}}
       pr_url: ${{github.event.pull_request.html_url}}
       rm_url: "https://redmine.mycompany.com/"
       rm_issue: ${{ needs.extractnum.outputs.issue }}
       rm_field_id: 11
+      labels: "redmine-linked"
     secrets:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 ```
@@ -114,7 +119,7 @@ Updates any issues in your [Redmine](https://redmine.org/) deployment which are 
 #### Example Usage:
 
 ```yaml
-name: My favorite workflow
+name: Update Redmine
 on:
     pull_request_review:
         types: [submitted]
@@ -122,7 +127,7 @@ jobs:
     update-redmine:
         permissions:
             contents: read
-        uses: pangaeatech/.github/.github/workflows/update-redmine.yml@main
+        uses: pangaeatech/.github/.github/workflows/update-redmine.yml@v5
         with:
             pr_num: ${{github.event.pull_request.number}}
             cmt_url: ${{github.event.review.html_url}}
@@ -143,7 +148,7 @@ Changes the titles and descriptions of any issues in your [Redmine](https://redm
 #### Example Usage:
 
 ```yaml
-name: My favorite workflow
+name: Edit Redmine
 on:
     pull_request_review:
         types: [submitted]
@@ -152,7 +157,7 @@ jobs:
         if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
         permissions:
             contents: read
-        uses: pangaeatech/.github/.github/workflows/edit-redmine.yml@main
+        uses: pangaeatech/.github/.github/workflows/edit-redmine.yml@v5
         with:
             pr_num: ${{github.event.pull_request.number}}
             pr_url: ${{github.event.pull_request.html_url}}
@@ -163,4 +168,33 @@ jobs:
             rm_field_id: 11
         secrets:
             rm_key: ${{ secrets.REDMINE_API_KEY }}
+```
+
+### 6. [Create Pull Request](.github/workflows/create-pull-request.yml)
+
+Creates a new pull request if one does not already exist or if the existing one was closed or merged.
+
+#### Example Usage:
+
+```yaml
+name: Auto PR
+concurrency: auto-pr-${{ github.ref }}
+on:
+    push:
+        branches-ignore:
+            - main
+            - "dependabot/**"
+            - "renovate/**"
+jobs:
+    add-pr:
+        permissions:
+            contents: read
+            pull-requests: write
+            checks: read
+            statuses: read
+        uses: pangaeatech/.github/.github/workflows/create-pull-request.yml@v5
+        with:
+            base_branch: main
+            draft: false
+            labels: "auto-pr"
 ```

@@ -2,7 +2,7 @@
 #
 # Example Usage:
 # --------------
-# name: My favorite workflow
+# name: Link To Redmine
 # on:
 #   pull_request:
 #     types: [opened]
@@ -33,6 +33,7 @@
 #       rm_url: "https://redmine.mycompany.com/"
 #       rm_issue: ${{ needs.extractnum.outputs.issue }}
 #       rm_field_id: 11
+#       labels: "redmine-linked"
 #     secrets:
 #       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
@@ -60,6 +61,11 @@ on:
         # The redmine custom field ID to store the PR number in
         required: true
         type: number
+      labels:
+        description: Labels to add to the Pull Request (comma-separated, optional)
+        type: string
+        default: ""
+        required: false
     secrets:
       rm_key:
         # The REST API Key of the redmine user to post as
@@ -72,6 +78,31 @@ jobs:
     container: ghcr.io/pangaeatech/images/rmsync:latest
 
     steps:
+      - name: Setup localhost for testing
+        if: ${{ inputs.rm_url == 'http://localhost:8080' }}
+        run: |
+          rand=$((RANDOM % 10000))
+          echo "{\"issue\": { \"id\": $rand }}" > /tmp/body.json
+          npm install serve
+          npx serve -s /tmp -l 8080 &
+          for _ in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8080/issues.json && break
+            sleep 1
+          done
+        shell: bash
+
+      - name: Setup gh for testing
+        if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
+        run: |
+          mkdir -p /tmp/shim
+          cat > /tmp/shim/gh <<'SHIM'
+          #!/usr/bin/env bash
+          printf '%s\n' "$*" >> /tmp/gh.log
+          SHIM
+          chmod +x /tmp/shim/gh
+          echo /tmp/shim >> "$GITHUB_PATH"
+        shell: bash
+
       - name: Link task to redmine
         run: |
           BODY=$(echo "Linked to \"Pull Request $PR_NUM\":$PR_URL")
@@ -82,7 +113,13 @@ jobs:
              --arg fld "$RM_FIELD_ID" \
              '{key:$key,issue:{notes:$body,custom_fields:[{value:$prnum,id:$fld}]}}' > /tmp/body.json
           curl -s -X PUT -H "Content-Type: application/json" -d "@/tmp/body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
+
           gh pr comment "$PR_URL" -b "Linked to [Redmine Task ${RM_ISSUE}]($RM_URL/issues/${RM_ISSUE})";
+
+          if [ -n "$LABELS" ]; then
+            gh pr edit --add-label "$LABELS" || echo "Failed to add labels to the PR"
+          fi
+        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           PR_NUM: ${{ inputs.pr_num }}
@@ -90,4 +127,15 @@ jobs:
           RM_FIELD_ID: ${{ inputs.rm_field_id }}
           RM_URL: ${{ inputs.rm_url }}
           RM_KEY: ${{ secrets.rm_key }}
+          LABELS: ${{ inputs.labels }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload artifacts for testing
+        if: ${{ inputs.rm_url == 'http://localhost:8080' || startsWith(inputs.pr_url, 'http://localhost') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-artifacts-link-to-redmine
+          overwrite: true
+          path: |
+            /tmp/body.json
+            /tmp/gh.log
