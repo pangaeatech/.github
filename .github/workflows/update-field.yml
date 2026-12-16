@@ -71,13 +71,43 @@ jobs:
     steps:
       - name: Setup localhost for testing
         if: ${{ inputs.rm_url == 'http://localhost:8080' }}
+        env:
+          FIELD: ${{ inputs.field_id }}
         run: |
-          rand=$((RANDOM % 10000))
-          rand2=$((RANDOM % 10000))
-          rand3=$((RANDOM % 10000))
-          echo "{\"issues\": [{ \"id\": $rand }, { \"id\": $rand2 }, { \"id\": $rand3 }]}" > /tmp/issues.json
-          npm install serve
-          npx serve -s /tmp -l 8080 &
+          # Deterministic issues: 101 has no value, 102 has "existing-value", 103 has an empty value
+          echo "{\"issues\": [{\"id\": 101}, {\"id\": 102, \"custom_fields\": [{\"id\": $FIELD, \"value\": \"existing-value\"}]}, {\"id\": 103, \"custom_fields\": [{\"id\": $FIELD, \"value\": \"\"}]}]}" > /tmp/issues.json
+          cat > /tmp/stub.js <<'JS'
+          const http = require('http'), fs = require('fs'), crypto = require('crypto');
+          let n = 0;
+          http.createServer((req, res) => {
+            const chunks = [];
+            req.on('data', (d) => chunks.push(d));
+            req.on('end', () => {
+              const b = Buffer.concat(chunks);
+              res.setHeader('Content-Type', 'application/json');
+              if (req.method === 'GET') {
+                if (req.url.startsWith('/issues.json') && fs.existsSync('/tmp/issues.json')) {
+                  return res.end(fs.readFileSync('/tmp/issues.json'));
+                }
+                res.statusCode = 404;
+                return res.end('{}');
+              }
+              const type = req.headers['content-type'] || '';
+              fs.appendFileSync('/tmp/requests.log', JSON.stringify({
+                method: req.method,
+                url: req.url,
+                key: req.headers['x-redmine-api-key'],
+                type,
+                size: b.length,
+                sha256: crypto.createHash('sha256').update(b).digest('hex'),
+                body: type === 'application/json' ? b.toString() : undefined,
+              }) + '\n');
+              res.end(JSON.stringify({ upload: { token: 'token-' + (++n) } }));
+            });
+          }).listen(8080);
+          JS
+          touch /tmp/requests.log
+          nohup node /tmp/stub.js > /tmp/stub.out 2>&1 &
           for _ in $(seq 1 30); do
             curl -s -o /dev/null http://localhost:8080/issues.json && break
             sleep 1
@@ -137,3 +167,4 @@ jobs:
             /tmp/issues.json
             /tmp/issues.txt
             /tmp/body.json
+            /tmp/requests.log

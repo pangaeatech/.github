@@ -626,3 +626,294 @@ jobs:
 
           grep -Fxq "pr comment $PR_URL -F /tmp/body.txt" "$A/gh.log"
           [ "$(wc -l < "$A/gh.log")" -eq 1 ]
+
+  # ---------------------------------------------------------------- update-field
+  # The stubbed Redmine returns 3 issues: 101 (field not set), 102 (field is
+  # "existing-value") and 103 (field is empty). Every PUT is logged to requests.log.
+  # Scenario 1: "overwrite" updates every issue
+
+  update-field:
+    needs: assert-annotate-npm-dependencies
+    uses: ./.github/workflows/update-field.yml
+    with:
+      pr_num: "50"
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_field_id: 11
+      field_id: 18
+      field_value: ready
+      update_type: overwrite
+    secrets:
+      rm_key: testkey
+
+  assert-update-field:
+    needs: update-field
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-update-field
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name requests.log | head -n1)")
+          jq -s -e 'length == 3 and all(.[]; .method == "PUT" and .key == "testkey" and .type == "application/json")' "$A/requests.log"
+          jq -s -e '[.[].url] | sort == ["/issues/101.json","/issues/102.json","/issues/103.json"]' "$A/requests.log"
+          jq -s -e 'all(.[]; (.body | fromjson) == {issue:{custom_fields:[{id:18,value:"ready"}]}})' "$A/requests.log"
+          # The API key is sent as a header only
+          jq -e '.issue | keys == ["custom_fields"]' "$A/body.json"
+          jq -e '.issue.custom_fields == [{"id":18,"value":"ready"}]' "$A/body.json"
+          ! grep -q testkey "$A/body.json"
+
+  # Scenario 2: "empty" skips the issue whose field already has a value
+
+  update-field-empty:
+    needs: assert-update-field
+    uses: ./.github/workflows/update-field.yml
+    with:
+      pr_num: "50"
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_field_id: 11
+      field_id: 18
+      field_value: filled
+      update_type: empty
+    secrets:
+      rm_key: testkey
+
+  assert-update-field-empty:
+    needs: update-field-empty
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-update-field
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name requests.log | head -n1)")
+          jq -s -e 'length == 2 and all(.[]; .method == "PUT")' "$A/requests.log"
+          jq -s -e '[.[].url] | sort == ["/issues/101.json","/issues/103.json"]' "$A/requests.log"
+          jq -s -e 'all(.[]; (.body | fromjson).issue.custom_fields == [{id:18,value:"filled"}])' "$A/requests.log"
+
+  # Scenario 3: default "contains" skips issues whose field already contains the value
+
+  update-field-contains:
+    needs: assert-update-field-empty
+    uses: ./.github/workflows/update-field.yml
+    with:
+      pr_num: "50"
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_field_id: 11
+      field_id: 18
+      field_value: existing
+    secrets:
+      rm_key: testkey
+
+  assert-update-field-contains:
+    needs: update-field-contains
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-update-field
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name requests.log | head -n1)")
+          jq -s -e 'length == 2 and all(.[]; .method == "PUT")' "$A/requests.log"
+          jq -s -e '[.[].url] | sort == ["/issues/101.json","/issues/103.json"]' "$A/requests.log"
+          jq -s -e 'all(.[]; (.body | fromjson).issue.custom_fields == [{id:18,value:"existing"}])' "$A/requests.log"
+
+  # ---------------------------------------------------------------- update-wiki
+  # Input artifacts (uploaded by a job in this workflow, then downloaded by the callee)
+  wiki-inputs:
+    needs: assert-update-field-contains
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          mkdir -p wiki-root/docs wiki-one
+          printf '# Title\n\nSome "quoted" text and unicode: \u00e9\n' > wiki-one/wiki.md
+          printf 'Nested page\n' > wiki-root/docs/page.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wiki-one
+          path: wiki-one/wiki.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wiki-nested
+          path: wiki-root
+
+  # Scenario 1: default filename, page name needing URL encoding, with a comment
+
+  update-wiki:
+    needs: wiki-inputs
+    uses: ./.github/workflows/update-wiki.yml
+    with:
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      artifact: wiki-one
+      page: "Test Page"
+      comment: "Updated via test"
+    secrets:
+      rm_key: testkey
+
+  assert-update-wiki:
+    needs: update-wiki
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-update-wiki
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name requests.log | head -n1)")
+          jq -s -e 'length == 1' "$A/requests.log"
+          jq -s -e '.[0].method == "PUT" and .[0].key == "testkey" and .[0].type == "application/json"' "$A/requests.log"
+          jq -s -e '.[0].url == "/projects/testproject/wiki/Test%20Page.json"' "$A/requests.log"
+          jq -s -e '.[0].body | fromjson | .wiki_page.comments == "Updated via test"' "$A/requests.log"
+          jq -s -e '.[0].body | fromjson | .wiki_page.text == "# Title\n\nSome \"quoted\" text and unicode: \u00e9\n"' "$A/requests.log"
+
+  # Scenario 2: custom filename inside the artifact, special characters in the page name, no comment
+
+  update-wiki-nested:
+    needs: assert-update-wiki
+    uses: ./.github/workflows/update-wiki.yml
+    with:
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      artifact: wiki-nested
+      filename: docs/page.md
+      page: "A/B & C"
+    secrets:
+      rm_key: testkey
+
+  assert-update-wiki-nested:
+    needs: update-wiki-nested
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-update-wiki
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name requests.log | head -n1)")
+          jq -s -e 'length == 1' "$A/requests.log"
+          jq -s -e '.[0].method == "PUT"' "$A/requests.log"
+          jq -s -e '.[0].url == "/projects/testproject/wiki/A%2FB%20%26%20C.json"' "$A/requests.log"
+          jq -s -e '.[0].body | fromjson | .wiki_page.comments == ""' "$A/requests.log"
+          jq -s -e '.[0].body | fromjson | .wiki_page.text == "Nested page\n"' "$A/requests.log"
+
+  # ---------------------------------------------------------------- push-artifacts
+  # Other artifacts from this run (including test-artifacts-*) may also be present
+  # when the callee downloads everything, so assertions look for specific files
+  # rather than exact counts.
+  push-artifacts-inputs:
+    needs: assert-update-wiki-nested
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo keep > pa-keep.txt
+          echo skip > pa-skip.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pa-keep
+          path: pa-keep.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pa-skip
+          path: pa-skip.txt
+
+  # Scenario 1: attach to the project's files (with a version), prepend a prefix,
+  # and ignore artifacts by prefix
+
+  push-artifacts:
+    needs: push-artifacts-inputs
+    uses: ./.github/workflows/push-artifacts.yml
+    with:
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_version_id: 5
+      prepend: "PR-7-"
+      ignore_prefix: pa-skip
+    secrets:
+      rm_key: testkey
+
+  assert-push-artifacts:
+    needs: push-artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-push-artifacts
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name requests.log | head -n1)")
+          cat "$A/requests.log"
+          # Raw upload of the kept artifact, with the prefix applied
+          jq -s -e '[.[] | select(.url | startswith("/uploads.json?filename=PR-7-pa-keep"))] | length == 1' "$A/requests.log"
+          jq -s -e '.[] | select(.url | startswith("/uploads.json")) | .method == "POST" and .key == "testkey" and .type == "application/octet-stream"' "$A/requests.log"
+          # Attached to the project's files section with the version
+          jq -s -e '[.[] | select(.url == "/projects/testproject/files.json") | .body | fromjson | .file | select(.filename | startswith("PR-7-pa-keep")) | select(.version_id == 5 and (.token | startswith("token-")))] | length == 1' "$A/requests.log"
+          jq -s -e 'all(.[]; .url | contains("/issues/") | not)' "$A/requests.log"
+          # Ignored artifact was not uploaded
+          ! grep -q "pa-skip" "$A/requests.log"
+
+  # Scenario 2: attach to an issue (rm_version_id is ignored), no prefix
+
+  push-artifacts-issue:
+    needs: assert-push-artifacts
+    uses: ./.github/workflows/push-artifacts.yml
+    with:
+      rm_url: http://localhost:8080
+      rm_project_id: testproject
+      rm_version_id: 5
+      rm_issue_id: 99
+      ignore_prefix: pa-skip
+    secrets:
+      rm_key: testkey
+
+  assert-push-artifacts-issue:
+    needs: push-artifacts-issue
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-push-artifacts
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find artifacts -type f
+          A=$(dirname "$(find artifacts -name requests.log | head -n1)")
+          cat "$A/requests.log"
+          jq -s -e '[.[] | select(.url | startswith("/uploads.json?filename=pa-keep"))] | length == 1' "$A/requests.log"
+          jq -s -e '[.[] | select(.url == "/issues/99.json") | .method == "PUT" and .key == "testkey" and (.body | fromjson | .issue.uploads[0] | (.filename | startswith("pa-keep")) and (.token | startswith("token-")))] | any' "$A/requests.log"
+          # Not attached to the project's files section
+          jq -s -e 'all(.[]; .url | contains("/files.json") | not)' "$A/requests.log"
+          ! grep -q "pa-skip" "$A/requests.log"

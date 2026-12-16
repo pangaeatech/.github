@@ -76,6 +76,47 @@ jobs:
           name: ${{ inputs.artifact }}
           path: .
 
+      - name: Setup localhost for testing
+        if: ${{ inputs.rm_url == 'http://localhost:8080' }}
+        run: |
+          cat > /tmp/stub.js <<'JS'
+          const http = require('http'), fs = require('fs'), crypto = require('crypto');
+          let n = 0;
+          http.createServer((req, res) => {
+            const chunks = [];
+            req.on('data', (d) => chunks.push(d));
+            req.on('end', () => {
+              const b = Buffer.concat(chunks);
+              res.setHeader('Content-Type', 'application/json');
+              if (req.method === 'GET') {
+                if (req.url.startsWith('/issues.json') && fs.existsSync('/tmp/issues.json')) {
+                  return res.end(fs.readFileSync('/tmp/issues.json'));
+                }
+                res.statusCode = 404;
+                return res.end('{}');
+              }
+              const type = req.headers['content-type'] || '';
+              fs.appendFileSync('/tmp/requests.log', JSON.stringify({
+                method: req.method,
+                url: req.url,
+                key: req.headers['x-redmine-api-key'],
+                type,
+                size: b.length,
+                sha256: crypto.createHash('sha256').update(b).digest('hex'),
+                body: type === 'application/json' ? b.toString() : undefined,
+              }) + '\n');
+              res.end(JSON.stringify({ upload: { token: 'token-' + (++n) } }));
+            });
+          }).listen(8080);
+          JS
+          touch /tmp/requests.log
+          nohup node /tmp/stub.js > /tmp/stub.out 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8080/issues.json && break
+            sleep 1
+          done
+        shell: bash
+
       - name: Update wiki page
         run: |
           set -euo pipefail
@@ -103,3 +144,12 @@ jobs:
           PAGE: ${{ inputs.page }}
           COMMENT: ${{ inputs.comment }}
           RM_KEY: ${{ secrets.rm_key }}
+
+      - name: Upload artifacts for testing
+        if: ${{ always() && inputs.rm_url == 'http://localhost:8080' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-artifacts-update-wiki
+          overwrite: true
+          path: |
+            /tmp/requests.log
