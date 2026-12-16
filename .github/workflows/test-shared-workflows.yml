@@ -917,3 +917,72 @@ jobs:
           # Not attached to the project's files section
           jq -s -e 'all(.[]; .url | contains("/files.json") | not)' "$A/requests.log"
           ! grep -q "pa-skip" "$A/requests.log"
+
+  # ---------------------------------------------------------------- gate
+  # Single job to require in branch protection: succeeds only if every other
+  # job in this workflow succeeded.
+  all-tests-pass:
+    if: always()
+    needs:
+      - push
+      - add-to-redmine
+      - assert-add-to-redmine
+      - add-to-redmine-minimal
+      - assert-add-to-redmine-minimal
+      - add-to-redmine-all-draft
+      - assert-add-to-redmine-all-draft
+      - add-to-redmine-custom-prefix
+      - assert-add-to-redmine-custom-prefix
+      - edit-redmine
+      - assert-edit-redmine
+      - edit-redmine-draft
+      - assert-edit-redmine-draft
+      - edit-redmine-all-draft
+      - assert-edit-redmine-all-draft
+      - link-to-redmine
+      - assert-link-to-redmine
+      - link-to-redmine-no-labels
+      - assert-link-to-redmine-no-labels
+      - update-redmine
+      - assert-update-redmine
+      - update-redmine-default-action
+      - assert-update-redmine-default-action
+      - create-pull-request
+      - assert-create-pull-request
+      - check-create-pull-request-outputs
+      - create-pull-request-nondraft
+      - assert-create-pull-request-nondraft
+      - create-pull-request-existing
+      - assert-create-pull-request-existing
+      - annotate-npm-dependencies
+      - assert-annotate-npm-dependencies
+      - update-field
+      - assert-update-field
+      - update-field-empty
+      - assert-update-field-empty
+      - update-field-contains
+      - assert-update-field-contains
+      - wiki-inputs
+      - update-wiki
+      - assert-update-wiki
+      - update-wiki-nested
+      - assert-update-wiki-nested
+      - push-artifacts-inputs
+      - push-artifacts
+      - assert-push-artifacts
+      - push-artifacts-issue
+      - assert-push-artifacts-issue
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        shell: bash
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          if echo "$RESULTS" | jq -e 'all(. == "success")' > /dev/null; then
+            echo "All jobs passed"
+          else
+            echo "One or more jobs did not succeed"
+            exit 1
+          fi
