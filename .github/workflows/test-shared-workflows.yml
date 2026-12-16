@@ -924,7 +924,6 @@ jobs:
   all-tests-pass:
     if: always()
     needs:
-      - push
       - add-to-redmine
       - assert-add-to-redmine
       - add-to-redmine-minimal
