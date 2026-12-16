@@ -22,14 +22,14 @@
 #           path: docs/wiki.md
 #       - uses: pangaeatech/.github/.github/workflows/update-wiki.yml@main
 #         with:
-#           rm_url: https://redmine.example.com/
+#           rm_url: https://redmine.example.com
 #           rm_project_id: "myproject"
 #           artifact: wiki
-#           file: wiki.md
+#           filename: wiki.md
 #           page: "Wiki Page Name"
 #           comment: "Updated via GitHub Actions"
-#       secrets:
-#         rm_key: ${{ secrets.REDMINE_API_KEY }}
+#         secrets:
+#           rm_key: ${{ secrets.REDMINE_API_KEY }}
 
 name: Update Redmine Wiki
 on:
@@ -78,17 +78,20 @@ jobs:
 
       - name: Update wiki page
         run: |
+          set -euo pipefail
           if [ ! -f "$FILENAME" ]; then
             echo "Error: File '$FILENAME' not found in artifact '$ARTIFACT'."
             exit 1
           fi
 
           echo "Updating Redmine wiki page '$PAGE' with content from '$FILENAME'..."
-          curl -s -X PUT \
+          body=$(jq -n --rawfile t "$FILENAME" --arg c "$COMMENT" '{wiki_page:{text:$t,comments:$c}}')
+          page=$(jq -rn --arg p "$PAGE" '$p|@uri')
+          curl -fsS -X PUT \
             -H "Content-Type: application/json" \
-            -H "X-Redmine-API-Key: $REDMINE_TOKEN" \
-            -d "{\"wiki_page\": {\"text\": \"$(cat $FILENAME | jq -Rs .)\", \"comments\": \"$COMMENT\"}}" \
-            "$RM_URL/projects/$RM_PROJECT_ID/wiki/$PAGE.json"
+            -H "X-Redmine-API-Key: $RM_KEY" \
+            -d "$body" \
+            "$RM_URL/projects/$RM_PROJECT_ID/wiki/$page.json"
 
           echo "Wiki page updated successfully."
         shell: bash

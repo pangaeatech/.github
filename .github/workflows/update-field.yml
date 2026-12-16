@@ -15,13 +15,13 @@
 #       field_id: 18
 #       field_value: ${{github.event.action}}
 #       pr_num: ${{github.event.pull_request.number}}
-#       rm_url: "https://redmine.mycompany.com/"
+#       rm_url: "https://redmine.mycompany.com"
 #       rm_project_id: "testproject"
 #       rm_field_id: 11
 #     secrets:
 #       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
-name: Update Redmine
+name: Update Redmine Field
 on:
   workflow_call:
     inputs:
@@ -86,25 +86,36 @@ jobs:
 
       - name: Update task in Redmine
         run: |
-          curl -s -X GET -H "X-Redmine-API-Key: ${RM_KEY}" "$RM_URL/issues.json?project_id=${RM_PROJ}&cf_${RM_FIELD_ID}=${PR_NUM}&status_id=*" > /tmp/issues.txt
-          jq --null-input --arg key "$RM_KEY" --arg value "$VALUE" --arg id "$ID" '{key:$key,custom_fields:[{value:$value,id:$id}]}' > /tmp/body.json
-          for RM_ISSUE in $(cat /tmp/issues.txt | jq '.issues[]?.id'); do
-            CURRENT_VALUE=$(jq -r ".issues[] | select(.id == ${RM_ISSUE}) | .custom_fields[] | select(.id == ${FIELD}) | .value" /tmp/issues.txt)
+          set -uo pipefail
+          curl -fsS -H "X-Redmine-API-Key: ${RM_KEY}" -G \
+            --data-urlencode "project_id=${RM_PROJ}" \
+            --data-urlencode "cf_${RM_FIELD_ID}=${PR_NUM}" \
+            --data-urlencode "status_id=*" \
+            "$RM_URL/issues.json" > /tmp/issues.txt || { echo "Failed to query issues"; exit 1; }
+          # The API key is sent as a header; it must never be written to body.json
+          jq -n --arg value "$VALUE" --argjson id "$FIELD" \
+            '{issue:{custom_fields:[{id:$id,value:$value}]}}' > /tmp/body.json
+          failed=0
+          for RM_ISSUE in $(jq -r '.issues[]?.id' /tmp/issues.txt); do
+            CURRENT_VALUE=$(jq -r --argjson iid "$RM_ISSUE" --argjson fid "$FIELD" \
+              '.issues[] | select(.id == $iid) | ((.custom_fields // [])[] | select(.id == $fid) | .value | if type == "array" then join(",") else . end) // empty' /tmp/issues.txt)
 
             if [[ "$UPDATE_TYPE" == "empty" ]]; then
-              if [[ "$CURRENT_VALUE" != "null" && "$CURRENT_VALUE" != "" ]]; then
+              if [[ -n "$CURRENT_VALUE" ]]; then
                 echo "Skipping issue $RM_ISSUE because field $FIELD is not empty (current value: $CURRENT_VALUE)"
                 continue
               fi
             elif [[ "$UPDATE_TYPE" == "contains" ]]; then
-              if [[ "$CURRENT_VALUE" == *"$VALUE"* ]]; then
+              if [[ -n "$VALUE" && "$CURRENT_VALUE" == *"$VALUE"* ]]; then
                 echo "Skipping issue $RM_ISSUE because field $FIELD already contains value '$VALUE' (current value: $CURRENT_VALUE)"
                 continue
               fi
             fi
 
-            curl -s -X PUT -H "Content-Type: application/json" -d "@/tmp/body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
-          done;
+            curl -fsS -X PUT -H "Content-Type: application/json" -H "X-Redmine-API-Key: ${RM_KEY}" \
+              -d "@/tmp/body.json" "$RM_URL/issues/${RM_ISSUE}.json" || { echo "Failed to update issue $RM_ISSUE"; failed=1; }
+          done
+          exit $failed
         shell: bash
         env:
           PR_NUM: ${{ inputs.pr_num }}
@@ -117,10 +128,10 @@ jobs:
           RM_KEY: ${{ secrets.rm_key }}
 
       - name: Upload artifacts for testing
-        if: ${{ inputs.rm_url == 'http://localhost:8080' }}
+        if: ${{ always() && inputs.rm_url == 'http://localhost:8080' }}
         uses: actions/upload-artifact@v7
         with:
-          name: test-artifacts-update-redmine
+          name: test-artifacts-update-field
           overwrite: true
           path: |
             /tmp/issues.json
