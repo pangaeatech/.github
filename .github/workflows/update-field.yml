@@ -1,0 +1,170 @@
+# Updates a custom field value in any issues in Redmine linked to the specified pull request.
+#
+# Example Usage:
+# --------------
+# name: Update Custom Field
+# on:
+#   pull_request:
+#     types: [closed, reopened, converted_to_draft, ready_for_review, review_requested]
+# jobs:
+#   update-field:
+#     permissions:
+#       contents: read
+#     uses: pangaeatech/.github/.github/workflows/update-field.yml@main
+#     with:
+#       field_id: 18
+#       field_value: ${{github.event.action}}
+#       pr_num: ${{github.event.pull_request.number}}
+#       rm_url: "https://redmine.mycompany.com"
+#       rm_project_id: "testproject"
+#       rm_field_id: 11
+#     secrets:
+#       rm_key: ${{ secrets.REDMINE_API_KEY }}
+
+name: Update Redmine Field
+on:
+  workflow_call:
+    inputs:
+      pr_num:
+        # The Pull Request Number
+        required: true
+        type: string
+      rm_url:
+        # The Redmine URL
+        required: true
+        type: string
+      rm_project_id:
+        # The Project's unique id
+        required: true
+        type: string
+      rm_field_id:
+        # The redmine custom field ID which stores the PR number
+        # NOTE: This field must have "Used as a Filter" enabled in Redmine
+        required: true
+        type: number
+      field_id:
+        # The custom field to update
+        required: true
+        type: number
+      field_value:
+        # The value to set the custom field to
+        required: true
+        type: string
+      update_type:
+        # The type of update to perform on the custom field:
+        #  - "overwrite" - Always overwrite the field with the specified value
+        #  - "empty" - Only update the field if it is currently empty
+        #  - "contains" - Only update the field if it does not already contain the specified value (default)
+        default: "contains"
+        required: false
+        type: string
+    secrets:
+      rm_key:
+        # The REST API Key of the redmine user to post as
+        # NOTE: This user MUST have permission to update issues in the Redmine project specified by rm_project_id
+        required: true
+jobs:
+  annotate:
+    runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/images/rmsync:latest
+
+    steps:
+      - name: Setup localhost for testing
+        if: ${{ inputs.rm_url == 'http://localhost:8080' }}
+        env:
+          FIELD: ${{ inputs.field_id }}
+        run: |
+          # Deterministic issues: 101 has no value, 102 has "existing-value", 103 has an empty value
+          echo "{\"issues\": [{\"id\": 101}, {\"id\": 102, \"custom_fields\": [{\"id\": $FIELD, \"value\": \"existing-value\"}]}, {\"id\": 103, \"custom_fields\": [{\"id\": $FIELD, \"value\": \"\"}]}]}" > /tmp/issues.json
+          cat > /tmp/stub.js <<'JS'
+          const http = require('http'), fs = require('fs'), crypto = require('crypto');
+          let n = 0;
+          http.createServer((req, res) => {
+            const chunks = [];
+            req.on('data', (d) => chunks.push(d));
+            req.on('end', () => {
+              const b = Buffer.concat(chunks);
+              res.setHeader('Content-Type', 'application/json');
+              if (req.method === 'GET') {
+                if (req.url.startsWith('/issues.json') && fs.existsSync('/tmp/issues.json')) {
+                  return res.end(fs.readFileSync('/tmp/issues.json'));
+                }
+                res.statusCode = 404;
+                return res.end('{}');
+              }
+              const type = req.headers['content-type'] || '';
+              fs.appendFileSync('/tmp/requests.log', JSON.stringify({
+                method: req.method,
+                url: req.url,
+                key: req.headers['x-redmine-api-key'],
+                type,
+                size: b.length,
+                sha256: crypto.createHash('sha256').update(b).digest('hex'),
+                body: type === 'application/json' ? b.toString() : undefined,
+              }) + '\n');
+              res.end(JSON.stringify({ upload: { token: 'token-' + (++n) } }));
+            });
+          }).listen(8080);
+          JS
+          touch /tmp/requests.log
+          nohup node /tmp/stub.js > /tmp/stub.out 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8080/issues.json && break
+            sleep 1
+          done
+        shell: bash
+
+      - name: Update task in Redmine
+        run: |
+          set -uo pipefail
+          curl -fsS -H "X-Redmine-API-Key: ${RM_KEY}" -G \
+            --data-urlencode "project_id=${RM_PROJ}" \
+            --data-urlencode "cf_${RM_FIELD_ID}=${PR_NUM}" \
+            --data-urlencode "status_id=*" \
+            "$RM_URL/issues.json" > /tmp/issues.txt || { echo "Failed to query issues"; exit 1; }
+          # The API key is sent as a header; it must never be written to body.json
+          jq -n --arg value "$VALUE" --argjson id "$FIELD" \
+            '{issue:{custom_fields:[{id:$id,value:$value}]}}' > /tmp/body.json
+          failed=0
+          for RM_ISSUE in $(jq -r '.issues[]?.id' /tmp/issues.txt); do
+            CURRENT_VALUE=$(jq -r --argjson iid "$RM_ISSUE" --argjson fid "$FIELD" \
+              '.issues[] | select(.id == $iid) | ((.custom_fields // [])[] | select(.id == $fid) | .value | if type == "array" then join(",") else . end) // empty' /tmp/issues.txt)
+
+            if [[ "$UPDATE_TYPE" == "empty" ]]; then
+              if [[ -n "$CURRENT_VALUE" ]]; then
+                echo "Skipping issue $RM_ISSUE because field $FIELD is not empty (current value: $CURRENT_VALUE)"
+                continue
+              fi
+            elif [[ "$UPDATE_TYPE" == "contains" ]]; then
+              if [[ -n "$VALUE" && "$CURRENT_VALUE" == *"$VALUE"* ]]; then
+                echo "Skipping issue $RM_ISSUE because field $FIELD already contains value '$VALUE' (current value: $CURRENT_VALUE)"
+                continue
+              fi
+            fi
+
+            curl -fsS -X PUT -H "Content-Type: application/json" -H "X-Redmine-API-Key: ${RM_KEY}" \
+              -d "@/tmp/body.json" "$RM_URL/issues/${RM_ISSUE}.json" || { echo "Failed to update issue $RM_ISSUE"; failed=1; }
+          done
+          exit $failed
+        shell: bash
+        env:
+          PR_NUM: ${{ inputs.pr_num }}
+          FIELD: ${{ inputs.field_id }}
+          VALUE: ${{ inputs.field_value }}
+          UPDATE_TYPE: ${{ inputs.update_type }}
+          RM_PROJ: ${{ inputs.rm_project_id }}
+          RM_FIELD_ID: ${{ inputs.rm_field_id }}
+          RM_URL: ${{ inputs.rm_url }}
+          RM_KEY: ${{ secrets.rm_key }}
+
+      - name: Upload artifacts for testing
+        if: ${{ always() && inputs.rm_url == 'http://localhost:8080' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-artifacts-update-field
+          overwrite: true
+          path: |
+            /tmp/issues.json
+            /tmp/issues.txt
+            /tmp/body.json
+            /tmp/requests.log

@@ -1,4 +1,4 @@
-# Updates any issues in Redmine linked to the specified pull request.
+# Adds a note to any issues in Redmine linked to the specified pull request.
 #
 # Example Usage:
 # --------------

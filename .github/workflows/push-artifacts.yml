@@ -1,0 +1,205 @@
+# Push named artifacts as individual zip files to the Redmine Files section or to a specific issue
+#
+# Example Usage:
+# --------------
+# name: Build and Push Artifacts
+# on:
+#   pull_request:
+#     branches: [main]
+# jobs:
+#   build:
+#     runs-on: ubuntu-latest
+#     permissions:
+#       contents: read
+#       packages: read
+#     steps:
+#       - uses: actions/checkout@v7
+#       - uses: actions/setup-node@v4
+#       - run: npm install && npm run build && npm run test
+#       - uses: actions/upload-artifact@v7
+#         with:
+#           name: dist
+#           path: dist
+#       - uses: actions/upload-artifact@v7
+#         with:
+#           name: coverage
+#           path: coverage
+#       - uses: pangaeatech/.github/.github/workflows/push-artifacts.yml@main
+#         with:
+#           rm_url: "https://redmine.mycompany.com/"
+#           rm_project_id: "myproject"
+#           prepend: "PR-${{ github.event.pull_request.number }}-"
+#         secrets:
+#           rm_key: ${{ secrets.REDMINE_API_KEY }}
+
+name: Push Artifacts
+on:
+  workflow_call:
+    inputs:
+      rm_url:
+        description: The Redmine URL
+        required: true
+        type: string
+      rm_project_id:
+        description: The Project's unique id
+        required: true
+        type: string
+      rm_version_id:
+        description: The redmine version id to attach the files to (optional).  Ignored if rm_issue_id is provided.
+        default: 0
+        required: false
+        type: number
+      rm_issue_id:
+        description: Attach to this issue instead of the project's files section (optional)
+        default: 0
+        required: false
+        type: number
+      prepend:
+        description: Prefix to prepend to all artifact names prior to uploading (optional)
+        default: ""
+        required: false
+        type: string
+      ignore_prefix:
+        description: Ignore any artifact names that start with this prefix (optional)
+        default: ""
+        required: false
+        type: string
+    secrets:
+      rm_key:
+        description: The REST API Key of the redmine user to post the files as (must have permission to upload files to the project)
+        required: true
+jobs:
+  push-files:
+    runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/images/rmsync:latest
+
+    steps:
+      - name: Setup localhost for testing
+        if: ${{ inputs.rm_url == 'http://localhost:8080' }}
+        run: |
+          cat > /tmp/stub.js <<'JS'
+          const http = require('http'), fs = require('fs'), crypto = require('crypto');
+          let n = 0;
+          http.createServer((req, res) => {
+            const chunks = [];
+            req.on('data', (d) => chunks.push(d));
+            req.on('end', () => {
+              const b = Buffer.concat(chunks);
+              res.setHeader('Content-Type', 'application/json');
+              if (req.method === 'GET') {
+                if (req.url.startsWith('/issues.json') && fs.existsSync('/tmp/issues.json')) {
+                  return res.end(fs.readFileSync('/tmp/issues.json'));
+                }
+                res.statusCode = 404;
+                return res.end('{}');
+              }
+              const type = req.headers['content-type'] || '';
+              fs.appendFileSync('/tmp/requests.log', JSON.stringify({
+                method: req.method,
+                url: req.url,
+                key: req.headers['x-redmine-api-key'],
+                type,
+                size: b.length,
+                sha256: crypto.createHash('sha256').update(b).digest('hex'),
+                body: type === 'application/json' ? b.toString() : undefined,
+              }) + '\n');
+              res.end(JSON.stringify({ upload: { token: 'token-' + (++n) } }));
+            });
+          }).listen(8080);
+          JS
+          touch /tmp/requests.log
+          nohup node /tmp/stub.js > /tmp/stub.out 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8080/issues.json && break
+            sleep 1
+          done
+        shell: bash
+
+      - name: Create empty directory for files
+        run: rm -Rf push_files && mkdir -p push_files
+        shell: bash
+
+      - uses: actions/download-artifact@v7
+        with:
+          path: push_files
+          skip-decompress: true
+
+      - name: Prepare files for upload
+        id: prepare
+        run: |
+          if [[ -n "$IGNORE_PREFIX" ]]; then
+            rm -Rf "$IGNORE_PREFIX"*
+          fi
+
+          files=""
+          for f in */*.zip; do
+            [[ -e "$f" ]] || continue
+            new_name="$PREPEND$(basename "$f")"
+            mv "$f" "$new_name"
+            files="$files push_files/$new_name"
+          done
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+        working-directory: push_files
+        shell: bash
+        env:
+          PREPEND: ${{ inputs.prepend }}
+          IGNORE_PREFIX: ${{ inputs.ignore_prefix }}
+
+      - name: Upload files
+        run: |
+          if [[ -z "${FILES// /}" ]]; then
+            echo "No files to upload"
+            exit 0
+          fi
+
+          echo "Uploading files: $FILES"
+          for f in $FILES; do
+            name=$(basename "$f")
+            upload=$(curl -fsS -X POST \
+              -H "X-Redmine-API-Key: $REDMINE_TOKEN" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary @"$f" \
+              "$RM_URL/uploads.json?filename=$(jq -rn --arg n "$name" '$n|@uri')")
+            token=$(echo "$upload" | jq -r '.upload.token // empty')
+
+            if [[ -z "$token" ]]; then
+              echo "Failed to upload $name"
+              exit 1
+            fi
+            echo "Uploaded $name, token: $token"
+
+            if [[ "$RM_ISSUE_ID" -gt 0 ]]; then
+              method=PUT
+              url="$RM_URL/issues/$RM_ISSUE_ID.json"
+              body=$(jq -n --arg t "$token" --arg n "$name" \
+                '{issue:{uploads:[{token:$t,filename:$n,description:"Uploaded by push-artifacts",content_type:"application/octet-stream"}]}}')
+            else
+              method=POST
+              url="$RM_URL/projects/$RM_PROJECT_ID/files.json"
+              body=$(jq -n --arg t "$token" --arg n "$name" --argjson v "$RM_VERSION_ID" \
+                '{file:({token:$t,filename:$n,description:"Uploaded by push-artifacts"} + (if $v > 0 then {version_id:$v} else {} end))}')
+            fi
+
+            curl -fsS -X "$method" \
+              -H "X-Redmine-API-Key: $REDMINE_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$body" \
+              "$url"
+          done
+        shell: bash
+        env:
+          FILES: ${{ steps.prepare.outputs.files }}
+          REDMINE_TOKEN: ${{ secrets.rm_key }}
+          RM_URL: ${{ inputs.rm_url }}
+          RM_PROJECT_ID: ${{ inputs.rm_project_id }}
+          RM_VERSION_ID: ${{ inputs.rm_version_id }}
+          RM_ISSUE_ID: ${{ inputs.rm_issue_id }}
+
+      - name: Upload artifacts for testing
+        if: ${{ always() && inputs.rm_url == 'http://localhost:8080' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-artifacts-push-artifacts
+          overwrite: true
+          path: |
+            /tmp/requests.log

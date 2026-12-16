@@ -1,0 +1,155 @@
+# Update the Redmine wiki page with the content of a file from an artifact.
+#
+# Example Usage:
+# --------------
+# name: Update Redmine Wiki
+# on:
+#   push:
+#     branches: [main]
+# jobs:
+#   update_wiki:
+#     runs-on: ubuntu-latest
+#     permissions:
+#       contents: read
+#       packages: read
+#     steps:
+#       - uses: actions/checkout@v7
+#       - uses: actions/setup-node@v4
+#       - run: npm install && npm run docs
+#       - uses: actions/upload-artifact@v7
+#         with:
+#           name: wiki
+#           path: docs/wiki.md
+#       - uses: pangaeatech/.github/.github/workflows/update-wiki.yml@main
+#         with:
+#           rm_url: https://redmine.example.com
+#           rm_project_id: "myproject"
+#           artifact: wiki
+#           filename: wiki.md
+#           page: "Wiki Page Name"
+#           comment: "Updated via GitHub Actions"
+#         secrets:
+#           rm_key: ${{ secrets.REDMINE_API_KEY }}
+
+name: Update Redmine Wiki
+on:
+  workflow_call:
+    inputs:
+      rm_url:
+        description: The Redmine URL
+        required: true
+        type: string
+      rm_project_id:
+        description: The Project's unique id
+        required: true
+        type: string
+      artifact:
+        description: Name or ID of the artifact containing the wiki file
+        required: true
+        type: string
+      filename:
+        description: Path of the wiki content within the artifact (defaults to "wiki.md")
+        default: "wiki.md"
+        required: false
+        type: string
+      page:
+        description: Name of the wiki page to update
+        required: true
+        type: string
+      comment:
+        description: Commit comment for the wiki update (optional)
+        default: ""
+        required: false
+        type: string
+    secrets:
+      rm_key:
+        description: The REST API Key of the redmine user to post the files as (must have permission to update the wiki)
+        required: true
+jobs:
+  wiki:
+    runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/images/rmsync:latest
+
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ inputs.artifact }}
+          path: .
+
+      - name: Setup localhost for testing
+        if: ${{ inputs.rm_url == 'http://localhost:8080' }}
+        run: |
+          cat > /tmp/stub.js <<'JS'
+          const http = require('http'), fs = require('fs'), crypto = require('crypto');
+          let n = 0;
+          http.createServer((req, res) => {
+            const chunks = [];
+            req.on('data', (d) => chunks.push(d));
+            req.on('end', () => {
+              const b = Buffer.concat(chunks);
+              res.setHeader('Content-Type', 'application/json');
+              if (req.method === 'GET') {
+                if (req.url.startsWith('/issues.json') && fs.existsSync('/tmp/issues.json')) {
+                  return res.end(fs.readFileSync('/tmp/issues.json'));
+                }
+                res.statusCode = 404;
+                return res.end('{}');
+              }
+              const type = req.headers['content-type'] || '';
+              fs.appendFileSync('/tmp/requests.log', JSON.stringify({
+                method: req.method,
+                url: req.url,
+                key: req.headers['x-redmine-api-key'],
+                type,
+                size: b.length,
+                sha256: crypto.createHash('sha256').update(b).digest('hex'),
+                body: type === 'application/json' ? b.toString() : undefined,
+              }) + '\n');
+              res.end(JSON.stringify({ upload: { token: 'token-' + (++n) } }));
+            });
+          }).listen(8080);
+          JS
+          touch /tmp/requests.log
+          nohup node /tmp/stub.js > /tmp/stub.out 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -s -o /dev/null http://localhost:8080/issues.json && break
+            sleep 1
+          done
+        shell: bash
+
+      - name: Update wiki page
+        run: |
+          set -euo pipefail
+          if [ ! -f "$FILENAME" ]; then
+            echo "Error: File '$FILENAME' not found in artifact '$ARTIFACT'."
+            exit 1
+          fi
+
+          echo "Updating Redmine wiki page '$PAGE' with content from '$FILENAME'..."
+          body=$(jq -n --rawfile t "$FILENAME" --arg c "$COMMENT" '{wiki_page:{text:$t,comments:$c}}')
+          page=$(jq -rn --arg p "$PAGE" '$p|@uri')
+          curl -fsS -X PUT \
+            -H "Content-Type: application/json" \
+            -H "X-Redmine-API-Key: $RM_KEY" \
+            -d "$body" \
+            "$RM_URL/projects/$RM_PROJECT_ID/wiki/$page.json"
+
+          echo "Wiki page updated successfully."
+        shell: bash
+        env:
+          ARTIFACT: ${{ inputs.artifact }}
+          RM_URL: ${{ inputs.rm_url }}
+          RM_PROJECT_ID: ${{ inputs.rm_project_id }}
+          FILENAME: ${{ inputs.filename }}
+          PAGE: ${{ inputs.page }}
+          COMMENT: ${{ inputs.comment }}
+          RM_KEY: ${{ secrets.rm_key }}
+
+      - name: Upload artifacts for testing
+        if: ${{ always() && inputs.rm_url == 'http://localhost:8080' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-artifacts-update-wiki
+          overwrite: true
+          path: |
+            /tmp/requests.log
