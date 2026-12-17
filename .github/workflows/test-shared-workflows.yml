@@ -1012,6 +1012,167 @@ jobs:
           jq -s -e 'all(.[]; .url | contains("/files.json") | not)' "$A/requests.log"
           ! grep -q "pa-skip" "$A/requests.log"
 
+  # ---------------------------------------------------------------- format-title
+  format-title-issue:
+    uses: ./.github/workflows/format-title.yml
+    with:
+      ref_name: "task 123: Fix the thing"
+
+  assert-format-title-issue:
+    needs: format-title-issue
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TITLE: ${{ needs.format-title-issue.outputs.title }}
+          ISSUE: ${{ needs.format-title-issue.outputs.issue }}
+        run: |
+          [ "$TITLE" = "Task 123: Fix the thing" ]
+          [ "$ISSUE" = "123" ]
+
+  format-title-dash:
+    uses: ./.github/workflows/format-title.yml
+    with:
+      ref_name: "Bug-45 - crash on start"
+
+  assert-format-title-dash:
+    needs: format-title-dash
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TITLE: ${{ needs.format-title-dash.outputs.title }}
+          ISSUE: ${{ needs.format-title-dash.outputs.issue }}
+        run: |
+          [ "$TITLE" = "Bug 45: crash on start" ]
+          [ "$ISSUE" = "45" ]
+
+  format-title-devissue:
+    uses: ./.github/workflows/format-title.yml
+    with:
+      ref_name: "dev-issue-7-add-feature"
+
+  assert-format-title-devissue:
+    needs: format-title-devissue
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TITLE: ${{ needs.format-title-devissue.outputs.title }}
+          ISSUE: ${{ needs.format-title-devissue.outputs.issue }}
+        run: |
+          [ "$TITLE" = "[Dev] Issue 7: add-feature" ]
+          [ "$ISSUE" = "7" ]
+
+  format-title-build:
+    uses: ./.github/workflows/format-title.yml
+    with:
+      ref_name: "build: update deps"
+
+  assert-format-title-build:
+    needs: format-title-build
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TITLE: ${{ needs.format-title-build.outputs.title }}
+          ISSUE: ${{ needs.format-title-build.outputs.issue }}
+        run: |
+          [ "$TITLE" = "[Build] update deps" ]
+          [ "$ISSUE" = "" ]
+
+  format-title-plain:
+    uses: ./.github/workflows/format-title.yml
+    with:
+      ref_name: "feature/plain-branch"
+
+  assert-format-title-plain:
+    needs: format-title-plain
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TITLE: ${{ needs.format-title-plain.outputs.title }}
+          ISSUE: ${{ needs.format-title-plain.outputs.issue }}
+        run: |
+          [ "$TITLE" = "feature/plain-branch" ]
+          [ "$ISSUE" = "" ]
+
+  # ---------------------------------------------------------------- determine-vars
+  determine-vars-defaults:
+    uses: ./.github/workflows/determine-vars.yml
+
+  assert-determine-vars-defaults:
+    needs: determine-vars-defaults
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TRACKER: ${{ needs.determine-vars-defaults.outputs.tracker_id }}
+          PREFIX: ${{ needs.determine-vars-defaults.outputs.draft_prefix }}
+        run: |
+          [ "$TRACKER" = "0" ]
+          [ "$PREFIX" = "WIP " ]
+
+  determine-vars-normal:
+    uses: ./.github/workflows/determine-vars.yml
+    with:
+      default_tracker_id: "5"
+      security_tracker_id: "9"
+      user_login: "renovate[bot]"
+      pr_title: "Update dep"
+
+  assert-determine-vars-normal:
+    needs: determine-vars-normal
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TRACKER: ${{ needs.determine-vars-normal.outputs.tracker_id }}
+          PREFIX: ${{ needs.determine-vars-normal.outputs.draft_prefix }}
+        run: |
+          [ "$TRACKER" = "5" ]
+          [ "$PREFIX" = "WIP " ]
+
+  determine-vars-dependabot:
+    uses: ./.github/workflows/determine-vars.yml
+    with:
+      default_tracker_id: "5"
+      security_tracker_id: "9"
+      user_login: "dependabot[bot]"
+
+  assert-determine-vars-dependabot:
+    needs: determine-vars-dependabot
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TRACKER: ${{ needs.determine-vars-dependabot.outputs.tracker_id }}
+          PREFIX: ${{ needs.determine-vars-dependabot.outputs.draft_prefix }}
+        run: |
+          [ "$TRACKER" = "9" ]
+          [ "$PREFIX" = "WIP " ]
+
+  determine-vars-security:
+    uses: ./.github/workflows/determine-vars.yml
+    with:
+      default_tracker_id: "5"
+      security_tracker_id: "9"
+      pr_title: "[SECURITY] Fix thing"
+      auto_draft_prs: "true"
+
+  assert-determine-vars-security:
+    needs: determine-vars-security
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TRACKER: ${{ needs.determine-vars-security.outputs.tracker_id }}
+          PREFIX: ${{ needs.determine-vars-security.outputs.draft_prefix }}
+        run: |
+          [ "$TRACKER" = "9" ]
+          [ "$PREFIX" = "" ]
+
   # ---------------------------------------------------------------- gate
   # Single job to require in branch protection: succeeds only if every other
   # job in this workflow succeeded.
@@ -1071,6 +1232,24 @@ jobs:
       - assert-push-artifacts
       - push-artifacts-issue
       - assert-push-artifacts-issue
+      - format-title-issue
+      - assert-format-title-issue
+      - format-title-dash
+      - assert-format-title-dash
+      - format-title-devissue
+      - assert-format-title-devissue
+      - format-title-build
+      - assert-format-title-build
+      - format-title-plain
+      - assert-format-title-plain
+      - determine-vars-defaults
+      - assert-determine-vars-defaults
+      - determine-vars-normal
+      - assert-determine-vars-normal
+      - determine-vars-dependabot
+      - assert-determine-vars-dependabot
+      - determine-vars-security
+      - assert-determine-vars-security
     runs-on: ubuntu-latest
     steps:
       - name: Check results

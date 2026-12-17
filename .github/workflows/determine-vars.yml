@@ -1,0 +1,80 @@
+# Determines the Redmine tracker ID and the draft prefix to use for a pull request.
+# All inputs are optional.
+#
+# Example Usage:
+# --------------
+# jobs:
+#   determine-vars:
+#     uses: pangaeatech/.github/.github/workflows/determine-vars.yml@main
+#     with:
+#       pr_title: ${{ github.event.pull_request.title }}
+#       user_login: ${{ github.event.pull_request.user.login }}
+#       security_tracker_id: ${{ vars.REDMINE_SECURITY_ID }}
+#       default_tracker_id: ${{ vars.REDMINE_TRACKER_ID }}
+#       auto_draft_prs: ${{ vars.AUTO_DRAFT_PRS }}
+
+name: Determine Vars
+on:
+  workflow_call:
+    inputs:
+      pr_title:
+        description: The Pull Request title (a "[SECURITY]" title selects the security tracker)
+        type: string
+        default: ""
+      user_login:
+        description: The Pull Request author (dependabot[bot] selects the security tracker)
+        type: string
+        default: ""
+      security_tracker_id:
+        description: The Redmine tracker ID for security PRs
+        type: string
+        default: ""
+      default_tracker_id:
+        description: The Redmine tracker ID for all other PRs
+        type: string
+        default: ""
+      auto_draft_prs:
+        description: Set to "true" to force all PRs to be draft (empty draft prefix)
+        type: string
+        default: ""
+    outputs:
+      tracker_id:
+        description: The selected tracker ID (0 if not specified)
+        value: ${{ jobs.determine-vars.outputs.tracker_id }}
+      draft_prefix:
+        description: The draft prefix ("" if auto_draft_prs is true, otherwise "WIP ")
+        value: ${{ jobs.determine-vars.outputs.draft_prefix }}
+
+permissions: {}
+
+jobs:
+  determine-vars:
+    runs-on: ubuntu-latest
+    outputs:
+      tracker_id: ${{ steps.set-tracker-id.outputs.tracker_id }}
+      draft_prefix: ${{ steps.get-prefix.outputs.prefix }}
+    steps:
+      - id: set-tracker-id
+        run: |
+          if [[ "$USER_LOGIN" == "dependabot[bot]" || "$PR_TITLE" == *"[SECURITY]"* ]]; then
+            tracker_id="$SECURITY_ID"
+          else
+            tracker_id="$TRACKER_ID"
+          fi
+          echo "tracker_id=${tracker_id:-0}" >> "$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          SECURITY_ID: ${{ inputs.security_tracker_id }}
+          TRACKER_ID: ${{ inputs.default_tracker_id }}
+          PR_TITLE: ${{ inputs.pr_title }}
+          USER_LOGIN: ${{ inputs.user_login }}
+      - id: get-prefix
+        run: |
+          if [[ "$DRAFT_PRS" == "true" ]]; then
+            echo "prefix=" >> "$GITHUB_OUTPUT"
+          else
+            echo "prefix=WIP " >> "$GITHUB_OUTPUT"
+          fi
+        shell: bash
+        env:
+          DRAFT_PRS: ${{ inputs.auto_draft_prs }}

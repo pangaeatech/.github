@@ -10,6 +10,7 @@ permissions:
 jobs:
   create-release:
     runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/images/rmsync:1.4.0
     steps:
       - uses: actions/checkout@v7
 
@@ -18,3 +19,4 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
+        shell: bash

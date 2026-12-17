@@ -11,34 +11,13 @@ permissions:
 jobs:
   determine-vars:
     if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.login != 'github-actions[bot]' }}
-    runs-on: ubuntu-latest
-    outputs:
-      tracker_id: ${{ steps.set-tracker-id.outputs.tracker_id }}
-      draft_prefix: ${{ steps.get-prefix.outputs.prefix }}
-    steps:
-      - id: set-tracker-id
-        run: |
-          if [[ "$USER_LOGIN" == "dependabot[bot]" ]]; then
-            echo "tracker_id=$REDMINE_SECURITY_ID" >> $GITHUB_OUTPUT
-          elif [[ "$PR_TITLE" == *"[SECURITY]"* ]]; then
-            echo "tracker_id=$REDMINE_SECURITY_ID" >> $GITHUB_OUTPUT
-          else
-            echo "tracker_id=$REDMINE_TRACKER_ID" >> $GITHUB_OUTPUT
-          fi
-        env:
-          REDMINE_SECURITY_ID: ${{ vars.REDMINE_SECURITY_ID }}
-          REDMINE_TRACKER_ID: ${{ vars.REDMINE_TRACKER_ID }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          USER_LOGIN: ${{ github.event.pull_request.user.login }}
-      - id: get-prefix
-        run: |
-          if [[ "$DRAFT_PRS" == "true" ]]; then
-            echo "prefix=\"\"" >> $GITHUB_OUTPUT
-          else
-            echo "prefix=\"WIP \"" >> $GITHUB_OUTPUT
-          fi
-        env:
-          DRAFT_PRS: ${{ vars.AUTO_DRAFT_PRS }}
+    uses: pangaeatech/.github/.github/workflows/determine-vars.yml@main
+    with:
+      pr_title: ${{ github.event.pull_request.title }}
+      user_login: ${{ github.event.pull_request.user.login }}
+      security_tracker_id: ${{ vars.REDMINE_SECURITY_ID }}
+      default_tracker_id: ${{ vars.REDMINE_TRACKER_ID }}
+      auto_draft_prs: ${{ vars.AUTO_DRAFT_PRS }}
 
   add-to-redmine:
     if: ${{ endsWith(github.event.pull_request.user.login, '[bot]') && github.event.pull_request.user.login != 'github-actions[bot]' }}
