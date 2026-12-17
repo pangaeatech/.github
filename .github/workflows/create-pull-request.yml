@@ -82,11 +82,7 @@ jobs:
       pr_num: ${{ steps.open-pr.outputs.pr_num }}
       pr_created: ${{ steps.open-pr.outputs.pr_created }}
     steps:
-      # Full history is required so `gh pr create -f` can compare the base
-      # branch against the current branch to fill in the body.
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
 
       - name: Setup gh for testing
         if: ${{ inputs.test_mode }}
@@ -106,18 +102,15 @@ jobs:
       - id: open-pr
         run: |
           if ! gh pr view --json state --jq '.state' | grep -qx 'OPEN'; then
-            if [ -n "$BODY" ]; then
-              if [ "$DRAFT" = "true" ]; then
-                gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY"
-              else
-                gh pr create -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY"
-              fi
+            # Default the body to the HEAD commit message (no extra history needed)
+            if [ -z "$BODY" ]; then
+              BODY="$(git log -1 --pretty=%B)"
+            fi
+
+            if [ "$DRAFT" = "true" ]; then
+              gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY"
             else
-              if [ "$DRAFT" = "true" ]; then
-                gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -f
-              else
-                gh pr create -B "$BASE_BRANCH" -t "$TITLE" -f
-              fi
+              gh pr create -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY"
             fi
 
             if [ -n "$LABELS" ]; then

@@ -517,9 +517,9 @@ jobs:
 
           # The shimmed gh reports no PR, so a draft PR must be created and labelled
           grep -Fxq "pr view --json state --jq .state" "$LOG"
-          grep -Eq '^pr create -d -B main -t .+ -f$' "$LOG"
-          # Default title is the branch name; no explicit body is passed
-          ! grep -q -- ' -b ' "$LOG"
+          grep -Eq '^pr create -d -B main -t .+ -b .+' "$LOG"
+          # Body defaults to the HEAD commit message, so -f is never used
+          ! grep -Eq -- ' -f( |$)' "$LOG"
           grep -Fxq "pr edit --add-label auto-pr" "$LOG"
           grep -Fxq "pr view --json number -q .number" "$LOG"
           grep -Fxq "pr view --json url -q .url" "$LOG"
@@ -557,8 +557,8 @@ jobs:
           LOG=$(find artifacts -name gh.log | head -n1)
           cat "$LOG"
 
-          grep -Eq '^pr create -B develop -t .+ -f$' "$LOG"
-          ! grep -q -- ' -b ' "$LOG"
+          grep -Eq '^pr create -B develop -t .+ -b .+' "$LOG"
+          ! grep -Eq -- ' -f( |$)' "$LOG"
           ! grep -q -- "pr create -d" "$LOG"
           # No labels requested
           ! grep -q -- "--add-label" "$LOG"
@@ -592,8 +592,8 @@ jobs:
           LOG=$(find artifacts -name gh.log | head -n1)
           cat "$LOG"
 
-          grep -Fxq "pr create -d -B main -t Custom PR title -b Custom PR body" "$LOG"
-          ! grep -q -- ' -f$' "$LOG"
+          grep -Eq "^pr create -d -B main -t Custom PR title -b Custom PR body -H .+$" "$LOG"
+          ! grep -Eq -- ' -f( |$)' "$LOG"
           grep -Fxq "pr edit --add-label auto-pr" "$LOG"
           [ "$(grep -c '^pr create' "$LOG")" -eq 1 ]
           [ "${{ needs.create-pull-request-title-body.outputs.pr_created }}" = "true" ]
@@ -624,12 +624,12 @@ jobs:
           LOG=$(find artifacts -name gh.log | head -n1)
           cat "$LOG"
 
-          grep -Fxq "pr create -B develop -t Another title -b Another body" "$LOG"
+          grep -Eq "^pr create -B develop -t Another title -b Another body -H .+$" "$LOG"
           ! grep -q -- "pr create -d" "$LOG"
           ! grep -q -- "--add-label" "$LOG"
           [ "$(grep -c '^pr create' "$LOG")" -eq 1 ]
 
-  # Scenario 6: custom title only -> body falls back to commit message (-f)
+  # Scenario 6: custom title only -> body falls back to the HEAD commit message
   create-pull-request-custom-title-only:
     needs: assert-create-pull-request-title-body-nondraft
     uses: ./.github/workflows/create-pull-request.yml
@@ -652,8 +652,9 @@ jobs:
           LOG=$(find artifacts -name gh.log | head -n1)
           cat "$LOG"
 
-          grep -Fxq "pr create -B main -t Only a title -f" "$LOG"
-          ! grep -q -- ' -b ' "$LOG"
+          # Body is the HEAD commit message (non-empty), not --fill
+          grep -Eq '^pr create -B main -t Only a title -b .+' "$LOG"
+          ! grep -Eq -- ' -f( |$)' "$LOG"
 
   # Scenario 7: an OPEN PR already exists -> nothing is created or labelled
   create-pull-request-existing:
