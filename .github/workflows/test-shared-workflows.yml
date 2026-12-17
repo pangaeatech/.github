@@ -592,7 +592,7 @@ jobs:
           LOG=$(find artifacts -name gh.log | head -n1)
           cat "$LOG"
 
-          grep -Eq "^pr create -d -B main -t Custom PR title -b Custom PR body -H .+$" "$LOG"
+          grep -Eq "^pr create -d -B main -t Custom PR title -b Custom PR body$" "$LOG"
           ! grep -Eq -- ' -f( |$)' "$LOG"
           grep -Fxq "pr edit --add-label auto-pr" "$LOG"
           [ "$(grep -c '^pr create' "$LOG")" -eq 1 ]
@@ -624,7 +624,7 @@ jobs:
           LOG=$(find artifacts -name gh.log | head -n1)
           cat "$LOG"
 
-          grep -Eq "^pr create -B develop -t Another title -b Another body -H .+$" "$LOG"
+          grep -Eq "^pr create -B develop -t Another title -b Another body$" "$LOG"
           ! grep -q -- "pr create -d" "$LOG"
           ! grep -q -- "--add-label" "$LOG"
           [ "$(grep -c '^pr create' "$LOG")" -eq 1 ]
