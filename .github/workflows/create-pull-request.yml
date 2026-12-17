@@ -104,15 +104,15 @@ jobs:
           if ! gh pr view --json state --jq '.state' | grep -qx 'OPEN'; then
             if [ -n "$BODY" ]; then
               if [ "$DRAFT" = "true" ]; then
-                gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY" -H "$GITHUB_REF_NAME"
+                gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY" -H "$REF_NAME"
               else
-                gh pr create -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY" -H "$GITHUB_REF_NAME"
+                gh pr create -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY" -H "$REF_NAME"
               fi
             else
               if [ "$DRAFT" = "true" ]; then
-                gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -f -H "$GITHUB_REF_NAME"
+                gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -f -H "$REF_NAME"
               else
-                gh pr create -B "$BASE_BRANCH" -t "$TITLE" -f -H "$GITHUB_REF_NAME"
+                gh pr create -B "$BASE_BRANCH" -t "$TITLE" -f -H "$REF_NAME"
               fi
             fi
 
@@ -134,6 +134,7 @@ jobs:
           TITLE: ${{ inputs.title || github.ref_name }}
           BODY: ${{ inputs.body }}
           LABELS: ${{ inputs.labels }}
+          REF_NAME: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
           FAKE_PR_STATE: ${{ inputs.test_pr_state }}
 
