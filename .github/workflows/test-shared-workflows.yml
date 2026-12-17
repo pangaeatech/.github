@@ -1098,6 +1098,81 @@ jobs:
           [ "$TITLE" = "feature/plain-branch" ]
           [ "$ISSUE" = "" ]
 
+  # ---------------------------------------------------------------- determine-vars
+  determine-vars-defaults:
+    uses: ./.github/workflows/determine-vars.yml
+
+  assert-determine-vars-defaults:
+    needs: determine-vars-defaults
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TRACKER: ${{ needs.determine-vars-defaults.outputs.tracker_id }}
+          PREFIX: ${{ needs.determine-vars-defaults.outputs.draft_prefix }}
+        run: |
+          [ "$TRACKER" = "0" ]
+          [ "$PREFIX" = "WIP " ]
+
+  determine-vars-normal:
+    uses: ./.github/workflows/determine-vars.yml
+    with:
+      default_tracker_id: "5"
+      security_tracker_id: "9"
+      user_login: "renovate[bot]"
+      pr_title: "Update dep"
+
+  assert-determine-vars-normal:
+    needs: determine-vars-normal
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TRACKER: ${{ needs.determine-vars-normal.outputs.tracker_id }}
+          PREFIX: ${{ needs.determine-vars-normal.outputs.draft_prefix }}
+        run: |
+          [ "$TRACKER" = "5" ]
+          [ "$PREFIX" = "WIP " ]
+
+  determine-vars-dependabot:
+    uses: ./.github/workflows/determine-vars.yml
+    with:
+      default_tracker_id: "5"
+      security_tracker_id: "9"
+      user_login: "dependabot[bot]"
+
+  assert-determine-vars-dependabot:
+    needs: determine-vars-dependabot
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TRACKER: ${{ needs.determine-vars-dependabot.outputs.tracker_id }}
+          PREFIX: ${{ needs.determine-vars-dependabot.outputs.draft_prefix }}
+        run: |
+          [ "$TRACKER" = "9" ]
+          [ "$PREFIX" = "WIP " ]
+
+  determine-vars-security:
+    uses: ./.github/workflows/determine-vars.yml
+    with:
+      default_tracker_id: "5"
+      security_tracker_id: "9"
+      pr_title: "[SECURITY] Fix thing"
+      auto_draft_prs: "true"
+
+  assert-determine-vars-security:
+    needs: determine-vars-security
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          TRACKER: ${{ needs.determine-vars-security.outputs.tracker_id }}
+          PREFIX: ${{ needs.determine-vars-security.outputs.draft_prefix }}
+        run: |
+          [ "$TRACKER" = "9" ]
+          [ "$PREFIX" = "" ]
+
   # ---------------------------------------------------------------- gate
   # Single job to require in branch protection: succeeds only if every other
   # job in this workflow succeeded.
@@ -1167,6 +1242,14 @@ jobs:
       - assert-format-title-build
       - format-title-plain
       - assert-format-title-plain
+      - determine-vars-defaults
+      - assert-determine-vars-defaults
+      - determine-vars-normal
+      - assert-determine-vars-normal
+      - determine-vars-dependabot
+      - assert-determine-vars-dependabot
+      - determine-vars-security
+      - assert-determine-vars-security
     runs-on: ubuntu-latest
     steps:
       - name: Check results

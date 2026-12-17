@@ -323,3 +323,23 @@ jobs:
         steps:
             - run: echo "${{ needs.format-title.outputs.title }} (${{ needs.format-title.outputs.issue }})"
 ```
+
+### 11. [Determine Vars](.github/workflows/determine-vars.yml)
+
+Determines the Redmine tracker ID and draft prefix for a pull request. All inputs are optional. Dependabot PRs and PRs with `[SECURITY]` in the title use `security_tracker_id`; all others use `default_tracker_id` (`0` if unset). The draft prefix is `WIP ` unless `auto_draft_prs` is `true`, in which case it is empty.
+
+Inputs: `pr_title`, `user_login`, `security_tracker_id`, `default_tracker_id`, `auto_draft_prs`. Outputs: `tracker_id` and `draft_prefix`.
+
+#### Example Usage:
+
+```yaml
+jobs:
+    determine-vars:
+        uses: pangaeatech/.github/.github/workflows/determine-vars.yml@v6
+        with:
+            pr_title: ${{ github.event.pull_request.title }}
+            user_login: ${{ github.event.pull_request.user.login }}
+            security_tracker_id: ${{ vars.REDMINE_SECURITY_ID }}
+            default_tracker_id: ${{ vars.REDMINE_TRACKER_ID }}
+            auto_draft_prs: ${{ vars.AUTO_DRAFT_PRS }}
+```
