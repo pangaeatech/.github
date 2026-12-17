@@ -517,7 +517,9 @@ jobs:
 
           # The shimmed gh reports no PR, so a draft PR must be created and labelled
           grep -Fxq "pr view --json state --jq .state" "$LOG"
-          grep -Eq '^pr create -d -B main -t .+ -b $' "$LOG"
+          grep -Eq '^pr create -d -B main -t .+ -f$' "$LOG"
+          # Default title is the branch name; no explicit body is passed
+          ! grep -q -- ' -b ' "$LOG"
           grep -Fxq "pr edit --add-label auto-pr" "$LOG"
           grep -Fxq "pr view --json number -q .number" "$LOG"
           grep -Fxq "pr view --json url -q .url" "$LOG"
@@ -555,16 +557,107 @@ jobs:
           LOG=$(find artifacts -name gh.log | head -n1)
           cat "$LOG"
 
-          grep -Eq '^pr create -B develop -t .+ -b $' "$LOG"
+          grep -Eq '^pr create -B develop -t .+ -f$' "$LOG"
+          ! grep -q -- ' -b ' "$LOG"
           ! grep -q -- "pr create -d" "$LOG"
           # No labels requested
           ! grep -q -- "--add-label" "$LOG"
           [ "$(grep -c '^pr create' "$LOG")" -eq 1 ]
           [ "${{ needs.create-pull-request-nondraft.outputs.pr_created }}" = "true" ]
 
-  # Scenario 3: an OPEN PR already exists -> nothing is created or labelled
-  create-pull-request-existing:
+  # Scenario 4: custom title and body, draft
+  create-pull-request-title-body:
     needs: assert-create-pull-request-nondraft
+    uses: ./.github/workflows/create-pull-request.yml
+    with:
+      base_branch: main
+      title: Custom PR title
+      body: Custom PR body
+      draft: true
+      labels: auto-pr
+      test_mode: true
+
+  assert-create-pull-request-title-body:
+    needs: create-pull-request-title-body
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-create-pull-request
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG=$(find artifacts -name gh.log | head -n1)
+          cat "$LOG"
+
+          grep -Fxq "pr create -d -B main -t Custom PR title -b Custom PR body" "$LOG"
+          ! grep -q -- ' -f$' "$LOG"
+          grep -Fxq "pr edit --add-label auto-pr" "$LOG"
+          [ "$(grep -c '^pr create' "$LOG")" -eq 1 ]
+          [ "${{ needs.create-pull-request-title-body.outputs.pr_created }}" = "true" ]
+
+  # Scenario 5: custom title and body, non-draft
+  create-pull-request-title-body-nondraft:
+    needs: assert-create-pull-request-title-body
+    uses: ./.github/workflows/create-pull-request.yml
+    with:
+      base_branch: develop
+      title: Another title
+      body: Another body
+      draft: false
+      test_mode: true
+
+  assert-create-pull-request-title-body-nondraft:
+    needs: create-pull-request-title-body-nondraft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-create-pull-request
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG=$(find artifacts -name gh.log | head -n1)
+          cat "$LOG"
+
+          grep -Fxq "pr create -B develop -t Another title -b Another body" "$LOG"
+          ! grep -q -- "pr create -d" "$LOG"
+          ! grep -q -- "--add-label" "$LOG"
+          [ "$(grep -c '^pr create' "$LOG")" -eq 1 ]
+
+  # Scenario 6: custom title only -> body falls back to commit message (-f)
+  create-pull-request-custom-title-only:
+    needs: assert-create-pull-request-title-body-nondraft
+    uses: ./.github/workflows/create-pull-request.yml
+    with:
+      title: Only a title
+      test_mode: true
+
+  assert-create-pull-request-custom-title-only:
+    needs: create-pull-request-custom-title-only
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-artifacts-create-pull-request
+          path: artifacts
+      - name: Assert artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG=$(find artifacts -name gh.log | head -n1)
+          cat "$LOG"
+
+          grep -Fxq "pr create -B main -t Only a title -f" "$LOG"
+          ! grep -q -- ' -b ' "$LOG"
+
+  # Scenario 7: an OPEN PR already exists -> nothing is created or labelled
+  create-pull-request-existing:
+    needs: assert-create-pull-request-custom-title-only
     uses: ./.github/workflows/create-pull-request.yml
     with:
       base_branch: main
@@ -951,6 +1044,12 @@ jobs:
       - check-create-pull-request-outputs
       - create-pull-request-nondraft
       - assert-create-pull-request-nondraft
+      - create-pull-request-title-body
+      - assert-create-pull-request-title-body
+      - create-pull-request-title-body-nondraft
+      - assert-create-pull-request-title-body-nondraft
+      - create-pull-request-custom-title-only
+      - assert-create-pull-request-custom-title-only
       - create-pull-request-existing
       - assert-create-pull-request-existing
       - annotate-npm-dependencies
