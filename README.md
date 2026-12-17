@@ -197,6 +197,7 @@ jobs:
             base_branch: main
             draft: false
             labels: "auto-pr"
+            title: "Auto PR for ${{ github.ref_name }}"
 ```
 
 ### 7. [Push Artifacts](.github/workflows/push-artifacts.yml)

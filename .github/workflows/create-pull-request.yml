@@ -33,6 +33,16 @@ on:
         type: string
         default: main
         required: false
+      title:
+        description: The title of the Pull Request (defaults to the branch name)
+        type: string
+        default: ""
+        required: false
+      body:
+        description: The body of the Pull Request (defaults to the latest commit message)
+        type: string
+        default: ""
+        required: false
       draft:
         description: Whether to create the Pull Request as draft
         type: boolean
@@ -92,10 +102,18 @@ jobs:
       - id: open-pr
         run: |
           if ! gh pr view --json state --jq '.state' | grep -qx 'OPEN'; then
-            if [ "$DRAFT" = "true" ]; then
-              gh pr create -d -B "$BASE_BRANCH" -t "$REF_NAME" -b ""
+            if [ -n "$BODY" ]; then
+              if [ "$DRAFT" = "true" ]; then
+                gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY"
+              else
+                gh pr create -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY"
+              fi
             else
-              gh pr create -B "$BASE_BRANCH" -t "$REF_NAME" -b ""
+              if [ "$DRAFT" = "true" ]; then
+                gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -f
+              else
+                gh pr create -B "$BASE_BRANCH" -t "$TITLE" -f
+              fi
             fi
 
             if [ -n "$LABELS" ]; then
@@ -113,7 +131,8 @@ jobs:
         env:
           DRAFT: ${{ inputs.draft }}
           BASE_BRANCH: ${{ inputs.base_branch }}
-          REF_NAME: ${{ github.ref_name }}
+          TITLE: ${{ inputs.title || github.ref_name }}
+          BODY: ${{ inputs.body }}
           LABELS: ${{ inputs.labels }}
           GH_TOKEN: ${{ github.token }}
           FAKE_PR_STATE: ${{ inputs.test_pr_state }}
