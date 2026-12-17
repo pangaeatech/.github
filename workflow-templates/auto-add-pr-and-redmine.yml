@@ -83,7 +83,7 @@ jobs:
     with:
       pr_num: ${{ needs.pull-request.outputs.pr_num }}
       pr_url: ${{ needs.pull-request.outputs.pr_url }}
-      pr_subject: ${{ github.ref_name }}
+      pr_subject: ${{ needs.format-title.outputs.title }}
       pr_body: ${{ github.event.head_commit.message }}
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
