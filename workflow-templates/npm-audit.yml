@@ -15,14 +15,11 @@ permissions:
 jobs:
   npm-audit:
     runs-on: ubuntu-latest
+    container: ghcr.io/pangaeatech/images/runner:1.4.0
 
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: ".nvmrc"
-          cache: "npm"
-
       - run: npm audit --omit=dev # OR: yarn audit --groups dependencies,optionalDependencies
-        working-directory: ./ # Set to your working directory
+        working-directory: . # Set to your working directory
+        shell: bash
