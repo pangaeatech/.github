@@ -82,7 +82,11 @@ jobs:
       pr_num: ${{ steps.open-pr.outputs.pr_num }}
       pr_created: ${{ steps.open-pr.outputs.pr_created }}
     steps:
+      # Full history is required so `gh pr create -f` can compare the base
+      # branch against the current branch to fill in the body.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Setup gh for testing
         if: ${{ inputs.test_mode }}
@@ -104,15 +108,15 @@ jobs:
           if ! gh pr view --json state --jq '.state' | grep -qx 'OPEN'; then
             if [ -n "$BODY" ]; then
               if [ "$DRAFT" = "true" ]; then
-                gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY" -H "$REF_NAME"
+                gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY"
               else
-                gh pr create -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY" -H "$REF_NAME"
+                gh pr create -B "$BASE_BRANCH" -t "$TITLE" -b "$BODY"
               fi
             else
               if [ "$DRAFT" = "true" ]; then
-                gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -f -H "$REF_NAME"
+                gh pr create -d -B "$BASE_BRANCH" -t "$TITLE" -f
               else
-                gh pr create -B "$BASE_BRANCH" -t "$TITLE" -f -H "$REF_NAME"
+                gh pr create -B "$BASE_BRANCH" -t "$TITLE" -f
               fi
             fi
 
@@ -134,7 +138,6 @@ jobs:
           TITLE: ${{ inputs.title || github.ref_name }}
           BODY: ${{ inputs.body }}
           LABELS: ${{ inputs.labels }}
-          REF_NAME: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
           FAKE_PR_STATE: ${{ inputs.test_pr_state }}
 
