@@ -21,36 +21,55 @@ permissions:
   checks: read
 
 jobs:
+  format-title:
+    runs-on: ubuntu-latest
+    outputs:
+      title: ${{ steps.extract.outputs.title }}
+      issue: ${{ steps.extract.outputs.issue }}
+    steps:
+      - id: extract
+        run: |
+          shopt -s nocasematch
+          sp='[[:space:]]'
+          sep='[[:space:]:-]'
+
+          if [[ "$REF_NAME" =~ ^(task|issue|bug)$sp*([0-9]+)$sep$sp*(.*)$ ]]; then
+            issue="${BASH_REMATCH[2]}"
+            title="${BASH_REMATCH[1]^} ${BASH_REMATCH[2]}: ${BASH_REMATCH[3]}"
+          elif [[ "$REF_NAME" =~ ^(dev|build)$sep$sp*(task|issue|bug)$sp*([0-9]+)$sep$sp*(.*)$ ]]; then
+            issue="${BASH_REMATCH[3]}"
+            title="[${BASH_REMATCH[1]^}] ${BASH_REMATCH[2]^} ${BASH_REMATCH[3]}: ${BASH_REMATCH[4]}"
+          elif [[ "$REF_NAME" =~ ^(dev|build)$sep$sp*(.*)$ ]]; then
+            issue=""
+            title="[${BASH_REMATCH[1]^}] ${BASH_REMATCH[2]}"
+          else
+            issue=""
+            title="$REF_NAME"
+          fi
+
+          echo "issue=$issue" >> "$GITHUB_OUTPUT"
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        shell: bash
+
   pull-request:
+    needs: format-title
     uses: pangaeatech/.github/.github/workflows/create-pull-request.yml@main
     with:
       base_branch: $default-branch
       draft: true
       labels: "auto-pr"
-
-  extractnum:
-    needs: pull-request
-    if: ${{ needs.pull-request.outputs.pr_url && needs.pull-request.outputs.pr_created == 'true' }}
-    runs-on: ubuntu-latest
-    outputs:
-      issue: ${{ steps.extract.outputs.replaced }}
-    steps:
-      - id: extract
-        uses: frabert/replace-string-action@v2.5
-        with:
-          pattern: "^(task|issue|bug)(\\d+)-.*$"
-          flags: "i"
-          string: "${{ github.ref_name }}"
-          replace-with: "$2"
+      title: ${{ needs.format-title.outputs.title }}
 
   link-to-redmine:
-    needs: [extractnum, pull-request]
-    if: ${{ needs.pull-request.outputs.pr_url && needs.pull-request.outputs.pr_created == 'true' && needs.extractnum.outputs.issue != github.ref_name }}
+    needs: [format-title, pull-request]
+    if: ${{ needs.pull-request.outputs.pr_url && needs.pull-request.outputs.pr_created == 'true' && needs.format-title.outputs.issue }}
     uses: pangaeatech/.github/.github/workflows/link-to-redmine.yml@main
     with:
       pr_num: ${{ needs.pull-request.outputs.pr_num }}
       pr_url: ${{ needs.pull-request.outputs.pr_url }}
-      rm_issue: ${{ needs.extractnum.outputs.issue }}
+      rm_issue: ${{ needs.format-title.outputs.issue }}
       rm_url: ${{ vars.REDMINE_URL }}
       rm_field_id: ${{ fromJSON(vars.REDMINE_FIELD_ID) }}
       labels: redmine
@@ -58,13 +77,13 @@ jobs:
       rm_key: ${{ secrets.REDMINE_API_KEY }}
 
   add-to-redmine:
-    needs: [extractnum, pull-request]
-    if: ${{ needs.pull-request.outputs.pr_url && needs.pull-request.outputs.pr_created == 'true' && needs.extractnum.outputs.issue == github.ref_name }}
+    needs: [format-title, pull-request]
+    if: ${{ needs.pull-request.outputs.pr_url && needs.pull-request.outputs.pr_created == 'true' && !needs.format-title.outputs.issue }}
     uses: pangaeatech/.github/.github/workflows/add-to-redmine.yml@main
     with:
       pr_num: ${{ needs.pull-request.outputs.pr_num }}
       pr_url: ${{ needs.pull-request.outputs.pr_url }}
-      pr_subject: ${{ github.ref_name }}
+      pr_subject: ${{ needs.format-title.outputs.title }}
       pr_body: ${{ github.event.head_commit.message }}
       rm_url: ${{ vars.REDMINE_URL }}
       rm_project_id: ${{ vars.REDMINE_PROJECT_ID }}
