@@ -1,0 +1,51 @@
+name: Format Title
+
+on:
+  workflow_call:
+    inputs:
+      ref_name:
+        description: Branch name to format. Defaults to the current ref name.
+        type: string
+        default: ""
+    outputs:
+      title:
+        description: Formatted pull request title
+        value: ${{ jobs.format-title.outputs.title }}
+      issue:
+        description: Redmine issue number extracted from the branch name (empty if none)
+        value: ${{ jobs.format-title.outputs.issue }}
+
+permissions: {}
+
+jobs:
+  format-title:
+    runs-on: ubuntu-latest
+    outputs:
+      title: ${{ steps.extract.outputs.title }}
+      issue: ${{ steps.extract.outputs.issue }}
+    steps:
+      - id: extract
+        run: |
+          shopt -s nocasematch
+          sp='[[:space:]]'
+          sep='[[:space:]:-]'
+
+          if [[ "$REF_NAME" =~ ^(task|issue|bug)$sp*([0-9]+)$sep$sp*(.*)$ ]]; then
+            issue="${BASH_REMATCH[2]}"
+            title="${BASH_REMATCH[1]^} ${BASH_REMATCH[2]}: ${BASH_REMATCH[3]}"
+          elif [[ "$REF_NAME" =~ ^(dev|build)$sep$sp*(task|issue|bug)$sp*([0-9]+)$sep$sp*(.*)$ ]]; then
+            issue="${BASH_REMATCH[3]}"
+            title="[${BASH_REMATCH[1]^}] ${BASH_REMATCH[2]^} ${BASH_REMATCH[3]}: ${BASH_REMATCH[4]}"
+          elif [[ "$REF_NAME" =~ ^(dev|build)$sep$sp*(.*)$ ]]; then
+            issue=""
+            title="[${BASH_REMATCH[1]^}] ${BASH_REMATCH[2]}"
+          else
+            issue=""
+            title="$REF_NAME"
+          fi
+
+          echo "issue=$issue" >> "$GITHUB_OUTPUT"
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+        env:
+          REF_NAME: ${{ inputs.ref_name || github.ref_name }}
+        shell: bash
