@@ -62,7 +62,6 @@ jobs:
             tracker_id="$TRACKER_ID"
           fi
           echo "tracker_id=${tracker_id:-0}" >> "$GITHUB_OUTPUT"
-        shell: bash
         env:
           SECURITY_ID: ${{ inputs.security_tracker_id }}
           TRACKER_ID: ${{ inputs.default_tracker_id }}
@@ -75,6 +74,5 @@ jobs:
           else
             echo "prefix=WIP " >> "$GITHUB_OUTPUT"
           fi
-        shell: bash
         env:
           DRAFT_PRS: ${{ inputs.auto_draft_prs }}

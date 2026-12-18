@@ -47,4 +47,3 @@ jobs:
           echo "title=$title" >> "$GITHUB_OUTPUT"
         env:
           REF_NAME: ${{ inputs.ref_name || github.ref_name }}
-        shell: bash
