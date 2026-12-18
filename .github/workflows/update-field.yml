@@ -112,7 +112,6 @@ jobs:
             curl -s -o /dev/null http://localhost:8080/issues.json && break
             sleep 1
           done
-        shell: bash
 
       - name: Update task in Redmine
         run: |
@@ -146,7 +145,6 @@ jobs:
               -d "@/tmp/body.json" "$RM_URL/issues/${RM_ISSUE}.json" || { echo "Failed to update issue $RM_ISSUE"; failed=1; }
           done
           exit $failed
-        shell: bash
         env:
           PR_NUM: ${{ inputs.pr_num }}
           FIELD: ${{ inputs.field_id }}

@@ -89,7 +89,6 @@ jobs:
             curl -s -o /dev/null http://localhost:8080/issues.json && break
             sleep 1
           done
-        shell: bash
 
       - name: Setup gh for testing
         if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
@@ -101,7 +100,6 @@ jobs:
           SHIM
           chmod +x /tmp/shim/gh
           echo /tmp/shim >> "$GITHUB_PATH"
-        shell: bash
 
       - name: Link task to redmine
         run: |
@@ -119,7 +117,6 @@ jobs:
           if [ -n "$LABELS" ]; then
             gh pr edit --add-label "$LABELS" || echo "Failed to add labels to the PR"
           fi
-        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           PR_NUM: ${{ inputs.pr_num }}

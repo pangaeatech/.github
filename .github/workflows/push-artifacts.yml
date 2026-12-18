@@ -113,11 +113,9 @@ jobs:
             curl -s -o /dev/null http://localhost:8080/issues.json && break
             sleep 1
           done
-        shell: bash
 
       - name: Create empty directory for files
         run: rm -Rf push_files && mkdir -p push_files
-        shell: bash
 
       - uses: actions/download-artifact@v8
         with:
@@ -140,7 +138,6 @@ jobs:
           done
           echo "files=$files" >> "$GITHUB_OUTPUT"
         working-directory: push_files
-        shell: bash
         env:
           PREPEND: ${{ inputs.prepend }}
           IGNORE_PREFIX: ${{ inputs.ignore_prefix }}
@@ -186,7 +183,6 @@ jobs:
               -d "$body" \
               "$url"
           done
-        shell: bash
         env:
           FILES: ${{ steps.prepare.outputs.files }}
           REDMINE_TOKEN: ${{ secrets.rm_key }}

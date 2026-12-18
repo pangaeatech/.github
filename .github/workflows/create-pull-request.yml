@@ -97,7 +97,6 @@ jobs:
           SHIM
           chmod +x /tmp/shim/gh
           echo /tmp/shim >> "$GITHUB_PATH"
-        shell: bash
 
       - id: open-pr
         run: |
@@ -124,7 +123,6 @@ jobs:
 
           echo "pr_num=$(gh pr view --json number -q .number || echo "")" >> $GITHUB_OUTPUT
           echo "pr_url=$(gh pr view --json url -q .url || echo "")" >> $GITHUB_OUTPUT
-        shell: bash
         env:
           DRAFT: ${{ inputs.draft }}
           BASE_BRANCH: ${{ inputs.base_branch }}

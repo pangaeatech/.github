@@ -88,7 +88,6 @@ jobs:
             curl -s -o /dev/null http://localhost:8080/issues.json && break
             sleep 1
           done
-        shell: bash
 
       - name: Setup gh for testing
         if: ${{ startsWith(inputs.pr_url, 'http://localhost') }}
@@ -100,7 +99,6 @@ jobs:
           SHIM
           chmod +x /tmp/shim/gh
           echo /tmp/shim >> "$GITHUB_PATH"
-        shell: bash
 
       - name: Edit task in Redmine
         run: |
@@ -120,7 +118,6 @@ jobs:
           for RM_ISSUE in $(cat /tmp/issues.txt | jq '.issues[]?.id'); do
           curl -s -X PUT -H "Content-Type: application/json" -d "@/tmp/body.json" "${RM_URL}/issues/${RM_ISSUE}.json"
           done;
-        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           PR_NUM: ${{ inputs.pr_num }}
@@ -141,7 +138,6 @@ jobs:
             SUBJ=$(echo "$SUBJECT" | sed -e "s/^$PREFIX//i")
             gh pr edit "$PR_URL" --title "$SUBJ"
           fi
-        shell: bash
         env:
           PR_URL: ${{ inputs.pr_url }}
           SUBJECT: ${{ inputs.pr_subject }}

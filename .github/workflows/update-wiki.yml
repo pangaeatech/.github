@@ -115,7 +115,6 @@ jobs:
             curl -s -o /dev/null http://localhost:8080/issues.json && break
             sleep 1
           done
-        shell: bash
 
       - name: Update wiki page
         run: |
@@ -135,7 +134,6 @@ jobs:
             "$RM_URL/projects/$RM_PROJECT_ID/wiki/$page.json"
 
           echo "Wiki page updated successfully."
-        shell: bash
         env:
           ARTIFACT: ${{ inputs.artifact }}
           RM_URL: ${{ inputs.rm_url }}

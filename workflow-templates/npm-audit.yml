@@ -22,4 +22,3 @@ jobs:
 
       - run: npm audit --omit=dev # OR: yarn audit --groups dependencies,optionalDependencies
         working-directory: . # Set to your working directory
-        shell: bash
