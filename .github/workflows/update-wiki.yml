@@ -68,7 +68,7 @@ on:
 jobs:
   wiki:
     runs-on: ubuntu-latest
-    container: ghcr.io/pangaeatech/images/rmsync:1.4.0
+    container: ghcr.io/pangaeatech/images/rmsync:1.4.1
 
     steps:
       - uses: actions/download-artifact@v8
