@@ -36,7 +36,7 @@ jobs:
     if: ${{ github.event_name == 'pull_request_review_comment' }}
     uses: pangaeatech/.github/.github/workflows/update-redmine.yml@main
     with:
-      pr_num: ${{github.event.pull_request.number}}
+      pr_num: "${{ vars.PR_PREFIX }}${{ github.event.pull_request.number }}"
       cmt_url: ${{github.event.comment.html_url}}
       cmt_user: ${{github.event.comment.user.login}}
       cmt_action: "Added a Review Comment to the PR:"
@@ -51,7 +51,7 @@ jobs:
     if: ${{ github.event_name == 'pull_request_review' }}
     uses: pangaeatech/.github/.github/workflows/update-redmine.yml@main
     with:
-      pr_num: ${{github.event.pull_request.number}}
+      pr_num: "${{ vars.PR_PREFIX }}${{ github.event.pull_request.number }}"
       cmt_url: ${{github.event.review.html_url}}
       cmt_user: ${{github.event.review.user.login}}
       cmt_action: "Reviewed the PR as: **${{github.event.review.state}}**"
@@ -66,7 +66,7 @@ jobs:
     if: ${{ github.event_name == 'pull_request' && (github.event.action != 'closed' || !github.event.pull_request.merged) && github.event.action != 'edited' }}
     uses: pangaeatech/.github/.github/workflows/update-redmine.yml@main
     with:
-      pr_num: ${{github.event.pull_request.number}}
+      pr_num: "${{ vars.PR_PREFIX }}${{ github.event.pull_request.number }}"
       cmt_url: ${{github.event.pull_request.html_url}}
       cmt_user: ${{github.event.sender.login}}
       cmt_action: "Set the PR to: **${{github.event.action}}**"
@@ -80,7 +80,7 @@ jobs:
     if: ${{ github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.merged }}
     uses: pangaeatech/.github/.github/workflows/update-redmine.yml@main
     with:
-      pr_num: ${{github.event.pull_request.number}}
+      pr_num: "${{ vars.PR_PREFIX }}${{ github.event.pull_request.number }}"
       cmt_url: ${{github.event.pull_request.html_url}}
       cmt_user: ${{github.event.sender.login}}
       cmt_action: "Set the PR to: **merged**"
@@ -101,7 +101,7 @@ jobs:
     needs: determine-vars
     uses: pangaeatech/.github/.github/workflows/edit-redmine.yml@main
     with:
-      pr_num: ${{github.event.pull_request.number}}
+      pr_num: "${{ vars.PR_PREFIX }}${{ github.event.pull_request.number }}"
       pr_url: ${{github.event.pull_request.html_url}}
       pr_subject: ${{github.event.pull_request.title}}
       pr_body: ${{github.event.pull_request.body}}
