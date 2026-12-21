@@ -24,7 +24,7 @@ jobs:
     needs: determine-vars
     uses: pangaeatech/.github/.github/workflows/add-to-redmine.yml@main
     with:
-      pr_num: ${{ github.event.pull_request.number }}
+      pr_num: "${{ vars.PR_PREFIX }}${{ github.event.pull_request.number }}"
       pr_url: ${{ github.event.pull_request.html_url }}
       pr_subject: ${{ github.event.pull_request.title }}
       pr_body: ${{ github.event.pull_request.body }}

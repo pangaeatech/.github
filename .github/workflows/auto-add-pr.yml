@@ -18,9 +18,13 @@ permissions:
   statuses: read
 
 jobs:
+  format-title:
+    uses: ./.github/workflows/format-title.yml
+
   pull-request:
     uses: ./.github/workflows/create-pull-request.yml
     with:
       base_branch: main
       draft: ${{ vars.AUTO_DRAFT_PRS == 'true' }}
       labels: "auto-pr"
+      title: ${{ needs.format-title.outputs.title }}
